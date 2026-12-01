@@ -11,7 +11,7 @@ use okf_core::{
 use okf_core::{
     bundle::{
         context::Context,
-        settings::{BundleSettings, SavedQuery, SavedStart, SavedStep},
+        settings::{BundleSettings, SavedStart, SavedStep, UnversionedSavedQuery},
     },
     error::{OkfError, Result},
     graph::{
@@ -73,7 +73,7 @@ fn matching(
 pub fn run(
     args: &SavedQueryArgs,
     settings: &BundleSettings,
-    query: &SavedQuery,
+    query: &UnversionedSavedQuery,
     context: &Context,
     graph: &CatalogGraph,
     bundles: &ScopedBundles,
@@ -248,7 +248,7 @@ impl Documents<'_> {
 
 pub(super) fn local_outgoing(
     args: &SavedQueryArgs,
-    query: &SavedQuery,
+    query: &UnversionedSavedQuery,
     context: &Context,
     primary: &ExaminedBundle,
     scope: &okf_core::graph::catalog::Scope,
@@ -340,7 +340,7 @@ pub(super) fn local_outgoing(
 }
 fn finish(
     args: &SavedQueryArgs,
-    query: &SavedQuery,
+    query: &UnversionedSavedQuery,
     bundles: &ScopedBundles,
     traversal: &Traversal,
     json_output: bool,

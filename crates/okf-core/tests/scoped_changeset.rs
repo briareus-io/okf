@@ -205,9 +205,21 @@ fn existing_wrong_typed_logical_reference_does_not_block_unrelated_create() {
 fn scoped_digest_matches_plan_and_guarded_apply_preserves_target() {
     let (temp, _context) = fixture();
     let root = temp.path().join("planning");
-    let before = fs::read(temp.path().join("product/spec.md")).unwrap();
+    let target = temp.path().join("product");
+    let before = fs::read(target.join("spec.md")).unwrap();
+    let shared = transaction::reader_locks(&[root.clone(), target.clone()]).unwrap();
     let (digest, examined) =
         changeset::digest_read_only_scoped_with_evidence(&root, &scope(), false).unwrap();
+    drop(shared);
+    let writer = transaction::writer_lock(&target).unwrap();
+    let error = changeset::digest_read_only_scoped(&root, &scope(), false).unwrap_err();
+    assert_eq!(error.exit_code(), 3);
+    assert_eq!(
+        error.reason(),
+        Some(okf_core::error::FailureReason::LockBusy)
+    );
+    assert!(transaction::writer_lock(&root).is_ok());
+    drop(writer);
     assert_eq!(examined, vec!["planning.main", "product.main"]);
     let gate = transaction::strengthen_ontology_gate();
     let plan = changeset::prepare_scoped(&root, &request(), &scope(), false).unwrap();

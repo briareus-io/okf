@@ -1,7 +1,8 @@
-//! okf-core: deterministic OKF harness logic (the "hands").
+//! Core library for reading, querying, validating, and updating OKF bundles.
 //!
-//! Pure library — no argv, no stdout, no `process::exit`. All effects go through
-//! [`ports`]. See knowledge/contributing/architecture/overview.md for the module map and rationale.
+//! Callers supply inputs and receive typed results. The CLI handles argument parsing,
+//! output, and process exit codes. The [`ports`] module provides filesystem, Git,
+//! clock, and network interfaces for operations that accept injected dependencies.
 #![allow(dead_code, unused)]
 
 pub mod bundle;
@@ -12,6 +13,7 @@ pub mod graph;
 pub mod model;
 pub mod mutate;
 pub mod ontology;
+pub mod operation;
 pub mod output;
 pub mod parse;
 pub mod ports;

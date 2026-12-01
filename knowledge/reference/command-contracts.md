@@ -6,7 +6,7 @@ description: Shared CLI input, output, scope, source-health and publication beha
 ---
 # Consistent command behavior
 
-OKF CLI 0.6 provides predictable input handling, structured results, guarded writes, and
+The CLI provides structured input and output, guarded writes, and
 source-health checks for people, agents, and programs. These capabilities operate on OKF v0.2
 knowledge with optional manifest, catalog, and support-resource extensions. Core conformance and the
 bundle tooling profile have distinct file boundaries.
@@ -15,8 +15,7 @@ Use this guide to choose commands and understand their shared behavior. The
 [CLI reference](../commands/index.md) and `okf schema` describe the exact arguments
 available in your binary. See [checking results and recovering writes](troubleshooting.md)
 for automation and troubleshooting, and [performance and bounded reads](../guides/bounded-reads.md)
-for larger bundles. Integrations upgrading to 0.6 should read the
-[migration guide](migrations/0.6.0.md); the [0.5 guide](migrations/0.5.0.md) records earlier changes.
+for larger bundles. For upgrades, choose the [migration for your target version](migrations/index.md).
 
 ## Find and inspect knowledge
 
@@ -25,9 +24,9 @@ content you need:
 
 ```sh
 okf browse knowledge
-okf search knowledge --text "review policy" --limit 10 --json
-okf show policies/review knowledge --outline
-okf show policies/review knowledge --body --json
+okf search knowledge --text "exact batch" --limit 10 --json
+okf show commands/read knowledge --outline
+okf show commands/read knowledge --body --json
 ```
 
 `list` and `search` support the same metadata filters, projections, and display views.
@@ -35,10 +34,10 @@ The following examples select several types, exclude a metadata value, and reque
 specific fields without loading each result through separate `show` calls:
 
 ```sh
-okf list knowledge --facet-filter 'type in ["Policy","Procedure"]' --json
+okf list knowledge --facet-filter 'type in ["Guide","Reference"]' --json
 okf list knowledge --facet-filter 'status not in ["deprecated"]' --json
 okf list knowledge --columns '$id,title,status'
-okf show policies/review knowledge --project '$id' --project 'owner' --json
+okf show commands/read knowledge --project '$id' --project 'group' --json
 ```
 
 Filters combine with AND. Membership within one filter expresses alternatives.
@@ -93,6 +92,9 @@ A scoped query is not a global inventory of every possible consumer. See the
 | --- | --- | --- |
 | Search or inventory concepts | `list`, `search` | Catalog scope, existing `--revision`, filters, projections, scan budgets, pagination |
 | Read one concept or navigation page | `show`, `browse` | Selected bundle and supported historical selectors; `show` offers projections, outline, body, and line slices |
+| Acquire known concept text or metadata | `read` | Ordered keyed requests with caller-supplied selectors and explicit scope; supported historical selectors |
+| Run a reusable query | `query` | Catalog scope and supported historical selectors; unversioned chains accept final result-shaping flags and v2 definitions own their selection and requirements |
+| Render acquired context | `render` | Complete saved result from file or stdin; captured passages and projections, with no bundle discovery |
 | Inspect references and impact | `links`, `backlinks`, `graph`, `resolve`, `affected` | Catalog scope and existing `--revision`; command-specific traversal controls |
 | Check conformance or source health | `validate`, `bundle validate`, `stale`, `stats`, `doctor` | Explicit validation profile, manifest checks, source diagnostics; source checks can examine declared scope |
 | Lint concepts | `lint` | Catalog scope for reads; fixes apply to one selected bundle |
@@ -177,6 +179,18 @@ A process can stop without producing its terminal record. Follow the
 [result-handling guide](troubleshooting.md#interpret-a-json-operation)
 when embedding the CLI.
 
+Exact reads and v2 saved queries emit operation stream v2 with one authoritative
+`query-result`. Unversioned saved queries continue to emit stream v1. In stream v2, inspect
+requirement satisfaction inside the result alongside the trailer's examination, matching,
+delivery, expansion, and content coverage. Exit 1 can carry a completed result with failed
+or unknown mandatory requirements. Exit 0 can carry optional gaps. A missing trailer leaves
+the stream incomplete.
+
+`render` validates the saved result and its framing, then emits the requested representation.
+In JSON mode its stream v2 payload is `query-render`. Rendering completion records artifact
+production and preserves original evaluation outcomes and observation time. Load applicable
+bundle guidance separately. See [Give an agent the context it needs for a task](../guides/compile-context.md).
+
 Operation `outcome` is not concept `status`. Concept lifecycle retains the standard meanings
 `draft`, `stable`, and `deprecated`, with absent status interpreted as `stable`. Keep local
 workflow states in separate metadata such as `workflow_state`. Unfamiliar authored status
@@ -225,8 +239,19 @@ expiry. Document verification is a separate `verify` operation following an actu
 
 ## Preview and apply coordinated changes
 
-Use a changeset for related edits, moves, creates, or removals. Creation accepts either a complete
-Markdown document or a frontmatter object plus body:
+A changeset uses `version: 1` and an ordered `operations` list. Pass the YAML or JSON document inline, as `@file`, or as `-` for standard input.
+
+| Operation | What to supply |
+| --- | --- |
+| `create` | Destination `path` and either complete Markdown `content` or `frontmatter` plus optional `body`. |
+| `replace` | Existing `path` and complete Markdown `content`. |
+| `edit` | Existing `concept` and a frontmatter `patch`, replacement `body`, or both. |
+| `move` | Concept IDs in `from` and `to`. |
+| `retarget` | Old and new target IDs in `from` and `to`. Use `within` to limit referrers. |
+| `remove` | Bundle-relative file `path`. |
+| `put-artifact` | Bundle-relative `path` and text `content`. Supply `replace: true` to overwrite. |
+
+For example, this document would create a Topic in the manual:
 
 ```yaml
 version: 1
@@ -234,7 +259,7 @@ operations:
   - op: create
     path: notes/review.md
     frontmatter:
-      type: Note
+      type: Topic
       title: Review procedure
     body: |
       Describe the reviewed procedure here.
@@ -250,10 +275,10 @@ Inspect the file changes and returned `base_digest`. Apply the same reviewed ope
 document with that digest:
 
 ```sh
-okf changeset apply knowledge --from @plan.yaml --expect <base-digest>
+okf changeset apply knowledge --from @plan.yaml --expect REVIEWED_BASE_DIGEST
 ```
 
-The `<base-digest>` text is a placeholder for the returned token, not a literal argument.
+Replace `REVIEWED_BASE_DIGEST` with the returned token before running the command. On a baseline conflict, preview again and review the updated diffs.
 Complete Markdown and structured creation inputs cannot be supplied together for one create.
 The final state is checked before publication; temporary intermediate states do not need to
 satisfy an enabled ontology gate independently.
@@ -264,10 +289,10 @@ For read-then-write integrations, obtain a token without preparing a dummy mutat
 okf changeset digest knowledge --json
 ```
 
-A token guards the covered bundle and interpretation inputs. It is not a persistent read snapshot,
-proof of review, or approval of a different operation document. Plans, digests, and previews do not
-publish authored content, but can create coordination state and need permission to acquire the
-writer lock.
+A token guards the covered bundle and interpretation inputs. Digests use shared read barriers in
+the primary bundle and each requested target. Changeset plans and mutation previews acquire the
+primary writer lock. Both operations may create coordination state. If a writer holds a required
+digest lock, the command exits 3 with `lock-busy` and `retryable: true` in its JSON trailer.
 
 ### Deliberate deletion
 
@@ -307,7 +332,7 @@ explicit read scope. For example, with `planning.main` and `product.main` regist
 okf changeset plan --bundle-id planning.main --from @plan.yaml \
   --require-ontology-gate --scope-bundle product.main --json
 okf changeset apply --bundle-id planning.main --from @plan.yaml \
-  --require-ontology-gate --scope-bundle product.main --expect <base-digest>
+  --require-ontology-gate --scope-bundle product.main --expect REVIEWED_BASE_DIGEST
 ```
 
 Repeat `--scope-bundle` for additional targets, or deliberately use `--catalog-scope`.
@@ -379,20 +404,6 @@ Do not infer that a write was rolled back merely because output was interrupted.
 
 These guarantees describe the CLI. The low-level library `save_ontology(path, ...)` primitive
 has no selected-bundle policy context and is not a substitute for the guarded CLI path.
-
-## Current boundaries
-
-The current interface does not provide batch refresh, batch link resolution, map-value
-wildcard selectors, persistent query-result handles, cross-bundle content transactions,
-or a selective export pipeline. Managed Git snapshots and historical inspection are supported;
-working-tree queries are not automatically snapshot-isolated. Use existing single-record
-commands, supported graph queries, and explicit scope; do not rely on flags from older
-planning material. Existing typed filters, projections, and nested list-reference selectors
-remain available as described in the [selector reference](selectors.md) and [query guide](../guides/find-and-read-knowledge.md).
-
-Unknown types and metadata, optional families, and broken links remain consumable under
-OKF v0.2. A local write policy, unsupported operation, or unavailable resource is reported
-separately from `validate` conformance.
 
 ## Format presentation explicitly
 

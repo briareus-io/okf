@@ -1,6 +1,7 @@
 //! Explicit Git dependency acquisition and immutable local snapshots.
 //!
 //! Resolution/checks never fetch. Only `plan_update` and `sync(check=false)` acquire objects.
+use super::catalog::canonical_existing;
 use crate::error::{OkfError, Result};
 use crate::fingerprint::canonicalize::sha256_hex;
 use crate::ports::git_read::KillOnDrop;
@@ -193,36 +194,70 @@ fn write_new(path: &Path, bytes: &[u8]) -> Result<()> {
     file.sync_all()?;
     Ok(())
 }
-pub fn cache_root() -> Result<PathBuf> {
+fn cache_override() -> Option<PathBuf> {
     #[cfg(test)]
     if let Some(root) = TEST_CACHE.with(|p| p.borrow().clone()) {
-        return Ok(root);
+        return Some(root);
     }
-    if let Some(p) = std::env::var_os("OKF_CACHE_DIR") {
-        return super::catalog::absolute(Path::new(&p));
+    std::env::var_os("OKF_CACHE_DIR").map(PathBuf::from)
+}
+
+fn default_cache_path() -> Option<PathBuf> {
+    std::env::var_os("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|p| PathBuf::from(p).join(".cache")))
+        .map(|base| base.join("okf"))
+}
+
+fn missing_cache() -> OkfError {
+    environment("set OKF_CACHE_DIR: no user cache directory available")
+}
+
+pub fn cache_root() -> Result<PathBuf> {
+    if let Some(path) = cache_override() {
+        return super::catalog::absolute(&path);
     }
-    let base = if let Some(p) = std::env::var_os("XDG_CACHE_HOME") {
-        PathBuf::from(p)
-    } else if let Some(p) = std::env::var_os("HOME") {
-        PathBuf::from(p).join(".cache")
-    } else {
-        return Err(environment(
-            "set OKF_CACHE_DIR: no user cache directory available",
-        ));
-    };
-    Ok(base.join("okf"))
+    default_cache_path().ok_or_else(missing_cache)
+}
+
+/// Cache location bound to one read session. An absent cache does not prevent local reads.
+#[derive(Debug, Clone)]
+pub(crate) struct CacheLocation(Option<PathBuf>);
+
+impl CacheLocation {
+    pub(crate) fn capture(cwd: &Path) -> Self {
+        Self(
+            cache_override()
+                .or_else(default_cache_path)
+                .map(|path| super::catalog::normalize(&cwd.join(path))),
+        )
+    }
+
+    pub(crate) fn from_path(cwd: &Path, path: &Path) -> Self {
+        Self(Some(super::catalog::normalize(&cwd.join(path))))
+    }
+
+    pub(crate) fn as_path(&self) -> Option<&Path> {
+        self.0.as_deref()
+    }
 }
 fn repo_key(url: &str) -> String {
     sha256_hex(url.as_bytes())
 }
 fn object_store(url: &str) -> Result<PathBuf> {
-    Ok(cache_root()?.join("objects").join(repo_key(url)))
+    Ok(object_store_at(&cache_root()?, url))
+}
+fn object_store_at(cache: &Path, url: &str) -> PathBuf {
+    cache.join("objects").join(repo_key(url))
 }
 fn snapshot_dir(repo: &LockedRepository) -> Result<PathBuf> {
-    Ok(cache_root()?
+    Ok(snapshot_dir_at(&cache_root()?, repo))
+}
+fn snapshot_dir_at(cache: &Path, repo: &LockedRepository) -> PathBuf {
+    cache
         .join("snapshots")
         .join(repo_key(&repo.url))
-        .join(format!("{}-{}-p{PROFILE}", repo.object_format, repo.commit)))
+        .join(format!("{}-{}-p{PROFILE}", repo.object_format, repo.commit))
 }
 pub fn lock_path(catalog: &Path) -> PathBuf {
     catalog.with_file_name(LOCK_FILENAME)
@@ -568,11 +603,15 @@ fn guard(path: &Path) -> Result<Guard> {
         .truncate(false)
         .open(path)
         .map_err(|e| environment(format!("cannot open lock {}: {e}", path.display())))?;
-    file.try_lock().map_err(|e| {
-        environment(format!(
-            "cannot acquire {}: {e}; another operation may be running",
-            path.display()
-        ))
+    file.try_lock().map_err(|error| match error {
+        std::fs::TryLockError::WouldBlock => OkfError::classified(
+            crate::error::FailureReason::LockBusy,
+            format!("another operation holds the cache lock {}", path.display()),
+        ),
+        std::fs::TryLockError::Error(error) => OkfError::io_with(
+            format!("cannot acquire cache lock {}: {error}", path.display()),
+            error,
+        ),
     })?;
     // Keep the inode stable: unlinking after unlock could create two independent locks.
     // The OS releases the advisory lock on process exit, including interruption.
@@ -695,7 +734,10 @@ impl BlobReader {
     }
 }
 fn tree(repo: &LockedRepository) -> Result<BTreeMap<String, Member>> {
-    let store = object_store(&repo.url)?;
+    tree_at(&cache_root()?, repo)
+}
+fn tree_at(cache: &Path, repo: &LockedRepository) -> Result<BTreeMap<String, Member>> {
+    let store = object_store_at(cache, &repo.url);
     let bytes = git(
         &store,
         &["ls-tree", "-r", "-z", "--full-tree", &repo.commit],
@@ -736,13 +778,16 @@ fn tree(repo: &LockedRepository) -> Result<BTreeMap<String, Member>> {
     Ok(result)
 }
 fn materialize(repo: &LockedRepository) -> Result<PathBuf> {
-    let dest = snapshot_dir(repo)?;
+    materialize_at(&cache_root()?, repo)
+}
+fn materialize_at(cache: &Path, repo: &LockedRepository) -> Result<PathBuf> {
+    let dest = snapshot_dir_at(cache, repo);
     let _guard = guard(&dest.with_extension("publish.lock"))?;
     if dest.exists() {
-        verify_snapshot(repo)?;
+        verify_snapshot_at(cache, repo)?;
         return Ok(dest.join("tree"));
     }
-    let members = tree(repo)?;
+    let members = tree_at(cache, repo)?;
     let stage = dest.with_extension(format!(
         "tmp-{}-{}",
         std::process::id(),
@@ -750,7 +795,7 @@ fn materialize(repo: &LockedRepository) -> Result<PathBuf> {
     ));
     private_dir(&stage.join("tree"))?;
     let result = (|| {
-        let store = object_store(&repo.url)?;
+        let store = object_store_at(cache, &repo.url);
         let mut reader = BlobReader::new(&store)?;
         for (name, member) in &members {
             if member.status != "materialized" {
@@ -821,7 +866,10 @@ fn filesystem_members(root: &Path) -> Result<BTreeSet<String>> {
     Ok(out)
 }
 fn verify_snapshot(repo: &LockedRepository) -> Result<Snapshot> {
-    let dir = snapshot_dir(repo)?;
+    verify_snapshot_at(&cache_root()?, repo)
+}
+fn verify_snapshot_at(cache: &Path, repo: &LockedRepository) -> Result<Snapshot> {
+    let dir = snapshot_dir_at(cache, repo);
     let snap: Snapshot = yaml(
         &std::fs::read(dir.join(META))
             .map_err(|e| environment(format!("snapshot unavailable: {e}; run catalog sync")))?,
@@ -834,7 +882,7 @@ fn verify_snapshot(repo: &LockedRepository) -> Result<Snapshot> {
     {
         return Err(environment("snapshot identity mismatch"));
     }
-    let expected = tree(repo)?;
+    let expected = tree_at(cache, repo)?;
     if encoded(&snap.members)? != encoded(&expected)? {
         return Err(environment(
             "snapshot membership metadata differs from Git objects",
@@ -935,25 +983,15 @@ fn observe(root: &Path, decl: &GitRegistration, snapshot: &Snapshot) -> Result<O
             "remote OKF spec does not meet consumer accepted versions (undeclared is not assumed)",
         ));
     }
-    let manifest = root.join("okf-bundle.yaml");
-    super::manifest::validate_resources(&root)?;
-    if manifest.is_file() {
-        let bytes = std::fs::read(&manifest)?;
-        let v: yaml_serde::Value = yaml(&bytes, "remote manifest")?;
-        let version = v
-            .get("manifest_version")
-            .and_then(yaml_serde::Value::as_u64)
-            .ok_or_else(|| usage("remote manifest requires manifest_version"))?;
-        if version != 1 {
-            return Err(usage("unsupported remote manifest version"));
-        }
+    if let Some(manifest) = super::manifest::validate_resources(&root)? {
+        let version = manifest.manifest.manifest_version;
         if !decl.accepts.manifest_versions.is_empty()
-            && !decl.accepts.manifest_versions.contains(&(version as u32))
+            && !decl.accepts.manifest_versions.contains(&version)
         {
             return Err(usage("remote manifest version rejected by consumer"));
         }
-        observed.manifest_version = Some(version as u32);
-        observed.manifest_digest = Some(sha256_hex(&bytes));
+        observed.manifest_version = Some(version);
+        observed.manifest_digest = Some(manifest.digest);
     } else if decl.accepts.manifest_required {
         return Err(usage("consumer requires a remote manifest"));
     }
@@ -977,6 +1015,38 @@ fn selected(
     }
 }
 pub fn resolve_registration(catalog: &Path, id: &str) -> Result<RemoteResolution> {
+    let cache = CacheLocation(Some(cache_root()?));
+    resolve_registration_with_cache(catalog, id, &cache)
+}
+
+pub(crate) fn resolve_registration_with_cache(
+    catalog: &Path,
+    id: &str,
+    cache: &CacheLocation,
+) -> Result<RemoteResolution> {
+    resolve_registration_impl(catalog, id, cache, false)
+}
+
+/// Resolve only declaration and lock metadata. This never verifies or observes snapshot contents.
+pub fn resolve_registration_metadata(catalog: &Path, id: &str) -> Result<RemoteResolution> {
+    let cache = CacheLocation(Some(cache_root()?));
+    resolve_registration_metadata_with_cache(catalog, id, &cache)
+}
+
+pub(crate) fn resolve_registration_metadata_with_cache(
+    catalog: &Path,
+    id: &str,
+    cache: &CacheLocation,
+) -> Result<RemoteResolution> {
+    resolve_registration_impl(catalog, id, cache, true)
+}
+
+fn resolve_registration_impl(
+    catalog: &Path,
+    id: &str,
+    cache: &CacheLocation,
+    metadata_only: bool,
+) -> Result<RemoteResolution> {
     let declarations = registrations(catalog)?;
     let decl = declarations
         .get(id)
@@ -990,11 +1060,14 @@ pub fn resolve_registration(catalog: &Path, id: &str) -> Result<RemoteResolution
         state: "unlocked".into(),
     };
     let Some(lock) = lock else {
-        return Ok(RemoteResolution {
-            root: cache_root()?
+        let root = cache.as_path().map_or_else(PathBuf::new, |cache| {
+            cache
                 .join("unlocked")
                 .join(repo_key(&decl.url))
-                .join(&decl.path),
+                .join(&decl.path)
+        });
+        return Ok(RemoteResolution {
+            root,
             available: false,
             origin,
         });
@@ -1002,17 +1075,35 @@ pub fn resolve_registration(catalog: &Path, id: &str) -> Result<RemoteResolution
     let b = &lock.bundles[id];
     let repo = &lock.repositories[&b.repository];
     origin.commit = Some(repo.commit.clone());
-    let tree_root = snapshot_dir(repo)?.join("tree");
+    origin.state = "not-synced".into();
+    let Some(cache) = cache.as_path() else {
+        return Ok(RemoteResolution {
+            root: PathBuf::new(),
+            available: false,
+            origin,
+        });
+    };
+    let tree_root = snapshot_dir_at(cache, repo).join("tree");
     let root = tree_root.join(&decl.path);
+    if metadata_only {
+        let available = root.is_dir();
+        if available {
+            origin.state = "matched".into();
+        }
+        return Ok(RemoteResolution {
+            root,
+            available,
+            origin,
+        });
+    }
     if !tree_root.exists() {
-        origin.state = "not-synced".into();
         return Ok(RemoteResolution {
             root,
             available: false,
             origin,
         });
     }
-    let snapshot = verify_snapshot(repo)?;
+    let snapshot = verify_snapshot_at(cache, repo)?;
     let observed = observe(&tree_root, decl, &snapshot)?;
     if observed != b.observed {
         return Err(environment(
@@ -1023,42 +1114,6 @@ pub fn resolve_registration(catalog: &Path, id: &str) -> Result<RemoteResolution
     Ok(RemoteResolution {
         root,
         available: true,
-        origin,
-    })
-}
-/// Resolve only declaration and lock metadata. This never verifies or observes snapshot contents.
-pub fn resolve_registration_metadata(catalog: &Path, id: &str) -> Result<RemoteResolution> {
-    let declarations = registrations(catalog)?;
-    let decl = declarations
-        .get(id)
-        .ok_or_else(|| usage(format!("unknown Git registration {id}")))?;
-    let lock = checked_lock(catalog, &declarations, false)?;
-    let mut origin = RemoteOrigin {
-        url: decl.url.clone(),
-        commit: None,
-        bundle_path: decl.path.clone(),
-        access: "read-only".into(),
-        state: "unlocked".into(),
-    };
-    let Some(lock) = lock else {
-        return Ok(RemoteResolution {
-            root: cache_root()?
-                .join("unlocked")
-                .join(repo_key(&decl.url))
-                .join(&decl.path),
-            available: false,
-            origin,
-        });
-    };
-    let bundle = &lock.bundles[id];
-    let repo = &lock.repositories[&bundle.repository];
-    origin.commit = Some(repo.commit.clone());
-    let root = snapshot_dir(repo)?.join("tree").join(&decl.path);
-    let available = root.is_dir();
-    origin.state = if available { "matched" } else { "not-synced" }.into();
-    Ok(RemoteResolution {
-        root,
-        available,
         origin,
     })
 }
@@ -1487,19 +1542,7 @@ pub fn ensure_writable(path: &Path) -> Result<()> {
             "destination belongs to a read-only remote registration".into(),
         ));
     }
-    for ancestor in abs.ancestors() {
-        let marker = ancestor.join(META);
-        if marker.is_file()
-            && ancestor.join("tree").is_dir()
-            && abs.starts_with(ancestor.join("tree"))
-        {
-            let snap: Snapshot = yaml(&std::fs::read(&marker)?, "snapshot origin")?;
-            return Err(OkfError::Policy(format!(
-                "managed remote snapshot is read-only: {} at {}",
-                snap.url, snap.commit
-            )));
-        }
-    }
+    ensure_unmanaged_writable(&abs)?;
     if let Some(result) = super::selection::bound_catalog_access(&abs) {
         return result;
     }
@@ -1563,32 +1606,23 @@ pub fn ensure_writable(path: &Path) -> Result<()> {
 
     Ok(())
 }
-fn canonical_existing(path: &Path) -> Result<PathBuf> {
-    let abs = super::catalog::absolute(path)?;
-    let mut existing = abs.as_path();
-    let mut tail = Vec::new();
-    loop {
-        match std::fs::symlink_metadata(existing) {
-            Ok(_) => break,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error.into()),
+
+/// Check the managed marker from an already canonical path, independent of the consumer catalog.
+pub(crate) fn ensure_unmanaged_writable(path: &Path) -> Result<()> {
+    for ancestor in path.ancestors() {
+        let marker = ancestor.join(META);
+        let tree = ancestor.join("tree");
+        if marker.is_file() && tree.is_dir() && path.starts_with(tree) {
+            let snap: Snapshot = yaml(&std::fs::read(&marker)?, "snapshot origin")?;
+            return Err(OkfError::Policy(format!(
+                "managed remote snapshot is read-only: {} at {}",
+                snap.url, snap.commit
+            )));
         }
-        tail.push(
-            existing
-                .file_name()
-                .ok_or_else(|| usage("invalid destination"))?
-                .to_owned(),
-        );
-        existing = existing
-            .parent()
-            .ok_or_else(|| usage("invalid destination parent"))?;
     }
-    let mut p = std::fs::canonicalize(existing)?;
-    for name in tail.into_iter().rev() {
-        p.push(name);
-    }
-    Ok(p)
+    Ok(())
 }
+
 /// Validate a user-owned checkout without resetting, cleaning, or fetching it.
 pub fn validate_override(catalog: &Path, id: &str, root: &Path) -> Result<()> {
     let declarations = registrations(catalog)?;
@@ -1624,20 +1658,30 @@ pub fn validate_override(catalog: &Path, id: &str, root: &Path) -> Result<()> {
     }
     Ok(())
 }
-fn managed_metadata(directory: &Path) -> Result<Option<Snapshot>> {
-    let namespace = canonical_existing(&cache_root()?.join("snapshots"))?;
-    if directory.parent().and_then(Path::parent) != Some(namespace.as_path()) {
+fn snapshot_namespace(cache: &Path, root: &Path) -> Result<Option<PathBuf>> {
+    let namespace = cache.join("snapshots");
+    match std::fs::canonicalize(&namespace) {
+        Ok(namespace) if root.starts_with(&namespace) => Ok(Some(namespace)),
+        Err(error) if root.starts_with(&namespace) => Err(error.into()),
+        _ => Ok(None),
+    }
+}
+fn managed_metadata(directory: &Path, namespace: &Path, cache: &Path) -> Result<Option<Snapshot>> {
+    if directory.parent().and_then(Path::parent) != Some(namespace) {
         return Ok(None);
     }
     let snap: Snapshot = yaml(
         &std::fs::read(directory.join(META))?,
         "managed snapshot origin",
     )?;
-    let expected = canonical_existing(&snapshot_dir(&LockedRepository {
-        url: snap.url.clone(),
-        commit: snap.commit.clone(),
-        object_format: snap.object_format.clone(),
-    })?)?;
+    let expected = canonical_existing(&snapshot_dir_at(
+        cache,
+        &LockedRepository {
+            url: snap.url.clone(),
+            commit: snap.commit.clone(),
+            object_format: snap.object_format.clone(),
+        },
+    ))?;
     if expected != directory || snap.profile != PROFILE {
         return Err(environment("managed snapshot origin identity mismatch"));
     }
@@ -1651,14 +1695,18 @@ pub fn read_snapshot(root: &Path, commit: &str, relative: &Path) -> Result<Vec<u
     let commit = &commit.to_ascii_lowercase();
     safe_relative(&relative.to_string_lossy())?;
     let root = std::fs::canonicalize(root)?;
-    for ancestor in root.ancestors() {
-        if let Some(snap) = managed_metadata(ancestor)? {
+    let cache = cache_root()?;
+    if let Some(namespace) = snapshot_namespace(&cache, &root)? {
+        for ancestor in root.ancestors() {
+            let Some(snap) = managed_metadata(ancestor, &namespace, &cache)? else {
+                continue;
+            };
             let rel = root
                 .strip_prefix(ancestor.join("tree"))
                 .map_err(|_| usage("root is not inside managed tree"))?
                 .join(relative);
             return git(
-                &object_store(&snap.url)?,
+                &object_store_at(&cache, &snap.url),
                 &["show", &format!("{}:{}", commit, rel.to_string_lossy())],
             );
         }
@@ -1676,29 +1724,73 @@ pub fn read_snapshot(root: &Path, commit: &str, relative: &Path) -> Result<Vec<u
 
 /// Repository identity for a materialized path; does not load upstream configuration.
 pub fn origin(root: &Path) -> Result<Option<RemoteOrigin>> {
+    origin_with_cache(root, &CacheLocation(Some(cache_root()?)))
+}
+
+pub(crate) fn origin_with_cache(
+    root: &Path,
+    cache: &CacheLocation,
+) -> Result<Option<RemoteOrigin>> {
+    Ok(verified_managed_origin(root, cache)?.map(|(origin, _)| origin))
+}
+
+/// Expected raw-byte digests from the verified Git objects under a managed bundle root.
+pub(crate) fn immutable_file_digests(
+    root: &Path,
+    cache: &CacheLocation,
+) -> Result<Option<(String, BTreeMap<PathBuf, String>)>> {
+    let Some((origin, snapshot)) = verified_managed_origin(root, cache)? else {
+        return Ok(None);
+    };
+    let prefix = Path::new(&origin.bundle_path);
+    let files = snapshot
+        .members
+        .into_iter()
+        .filter_map(|(name, member)| {
+            let relative = Path::new(&name).strip_prefix(prefix).ok()?;
+            Some((relative.to_owned(), member.sha256?))
+        })
+        .collect();
+    Ok(Some((snapshot.commit, files)))
+}
+
+fn verified_managed_origin(
+    root: &Path,
+    cache: &CacheLocation,
+) -> Result<Option<(RemoteOrigin, Snapshot)>> {
+    let Some(cache) = cache.as_path() else {
+        return Ok(None);
+    };
     let abs = canonical_existing(root)?;
+    let Some(namespace) = snapshot_namespace(cache, &abs)? else {
+        return Ok(None);
+    };
     for ancestor in abs.ancestors() {
-        if let Some(snap) = managed_metadata(ancestor)? {
+        if let Some(snap) = managed_metadata(ancestor, &namespace, cache)? {
             if !abs.starts_with(ancestor.join("tree")) {
                 continue;
             }
-            verify_snapshot(&LockedRepository {
-                url: snap.url.clone(),
-                commit: snap.commit.clone(),
-                object_format: snap.object_format.clone(),
-            })?;
+            let verified = verify_snapshot_at(
+                cache,
+                &LockedRepository {
+                    url: snap.url.clone(),
+                    commit: snap.commit.clone(),
+                    object_format: snap.object_format.clone(),
+                },
+            )?;
             let relative = abs
                 .strip_prefix(ancestor.join("tree"))
                 .unwrap()
                 .to_string_lossy()
                 .to_string();
-            return Ok(Some(RemoteOrigin {
+            let origin = RemoteOrigin {
                 url: snap.url,
                 commit: Some(snap.commit),
                 bundle_path: relative,
                 access: "read-only".into(),
                 state: "matched".into(),
-            }));
+            };
+            return Ok(Some((origin, verified)));
         }
     }
     Ok(None)
@@ -1712,24 +1804,35 @@ pub struct LocalSnapshot {
 }
 /// Materialize locally available Git objects only. This never invokes fetch, hooks or filters.
 pub fn materialize_local(root: &Path, revision: &str) -> Result<LocalSnapshot> {
+    materialize_local_with_cache(root, revision, Some(&cache_root()?))
+}
+
+pub(crate) fn materialize_local_with_cache(
+    root: &Path,
+    revision: &str,
+    cache: Option<&Path>,
+) -> Result<LocalSnapshot> {
     if revision.is_empty() || revision.starts_with('-') || revision.contains(['\0', '\n', '\r']) {
         return Err(usage("invalid local revision"));
     }
+    let cache = cache.ok_or_else(missing_cache)?;
     let abs = std::fs::canonicalize(root)?;
-    let (repository, url, bundle_relative) = if let Some(origin) = origin(&abs)? {
-        (
-            object_store(&origin.url)?,
-            origin.url,
-            PathBuf::from(origin.bundle_path),
-        )
-    } else {
-        let top = PathBuf::from(git_text(&abs, &["rev-parse", "--show-toplevel"])?);
-        let rel = abs
-            .strip_prefix(&top)
-            .map_err(|_| usage("bundle is outside repository"))?
-            .to_path_buf();
-        (top.clone(), format!("local:{}", top.display()), rel)
-    };
+    let location = CacheLocation(Some(cache.to_path_buf()));
+    let (repository, url, bundle_relative) =
+        if let Some(origin) = origin_with_cache(&abs, &location)? {
+            (
+                object_store_at(cache, &origin.url),
+                origin.url,
+                PathBuf::from(origin.bundle_path),
+            )
+        } else {
+            let top = PathBuf::from(git_text(&abs, &["rev-parse", "--show-toplevel"])?);
+            let rel = abs
+                .strip_prefix(&top)
+                .map_err(|_| usage("bundle is outside repository"))?
+                .to_path_buf();
+            (top.clone(), format!("local:{}", top.display()), rel)
+        };
     let commit = git_text(
         &repository,
         &[
@@ -1741,7 +1844,7 @@ pub fn materialize_local(root: &Path, revision: &str) -> Result<LocalSnapshot> {
     )?;
     let object_format = git_text(&repository, &["rev-parse", "--show-object-format"])?;
     // Copy the exact locally available commit into a controlled bare store without fetch.
-    let store = object_store(&url)?;
+    let store = object_store_at(cache, &url);
     if repository != store {
         private_dir(&store)?;
         if !store.join("HEAD").exists() {
@@ -1794,7 +1897,7 @@ pub fn materialize_local(root: &Path, revision: &str) -> Result<LocalSnapshot> {
         commit: commit.clone(),
         object_format,
     };
-    let root = materialize(&repo)?;
+    let root = materialize_at(cache, &repo)?;
     Ok(LocalSnapshot {
         root,
         repository: store,
@@ -1879,6 +1982,287 @@ mod tests {
         let catalog = root.join("okf-catalog.yaml");
         std::fs::write(&catalog,format!("catalog_version: 2\nbundles:\n  test.docs:\n    location:\n      type: git\n      url: '{}'\n      ref: refs/heads/main\n      path: bundles/docs\n    accepts:\n      okf_spec: ['0.2']\n",upstream.display())).unwrap();
         (upstream, catalog)
+    }
+
+    #[test]
+    fn only_actual_cache_lock_contention_is_retryable() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("objects.local.lock");
+        let held = guard(&path).unwrap();
+        let error = guard(&path)
+            .err()
+            .expect("the held lock must block another caller");
+        assert_eq!(error.reason(), Some(crate::error::FailureReason::LockBusy));
+        assert_eq!(error.exit_code(), 3);
+        drop(held);
+        assert!(guard(&path).is_ok());
+        assert_ne!(
+            guard(dir.path()).err().unwrap().reason(),
+            Some(crate::error::FailureReason::LockBusy)
+        );
+    }
+
+    #[test]
+    fn interleaved_sessions_hold_separate_accepted_caches_for_reads_and_receipts() {
+        use crate::bundle::{context_receipt::ContextReceipt, selection::SelectionReceipt};
+        use crate::query::engine::{
+            ExactRead, QueryRequest, ReadSession, SelectionInput, SessionOptions,
+        };
+        use crate::query::evidence::ReadStatus;
+
+        let first = tempfile::tempdir().unwrap();
+        let second = tempfile::tempdir().unwrap();
+        let accept = |root: &Path, body: &str| {
+            let (upstream, catalog) = fixture(root);
+            let docs = upstream.join("bundles/docs");
+            std::fs::write(
+                docs.join("okf-bundle.yaml"),
+                "manifest_version: 1\nguidance:\n  instructions: Remote instructions.\n",
+            )
+            .unwrap();
+            std::fs::write(
+                docs.join("a.md"),
+                format!("---\ntype: Note\n---\n# {body}\n"),
+            )
+            .unwrap();
+            let revision = commit(&upstream, "add remote guidance and content");
+            let cache = root.join("cache");
+            let _ambient = CacheEnv::set(&cache);
+            let plan = plan_update(&catalog, None, &[]).unwrap();
+            apply_plan(&catalog, &plan, true).unwrap();
+            let lock = std::fs::read(lock_path(&catalog)).unwrap();
+            let receipt = SelectionReceipt::issue_at(
+                None,
+                Some("test.docs"),
+                root.to_path_buf(),
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+            std::fs::rename(upstream, root.join("offline-upstream")).unwrap();
+            (cache, catalog, lock, receipt, revision)
+        };
+        let (first_cache, first_catalog, first_lock, first_receipt, first_commit) =
+            accept(first.path(), "First remote");
+        let (second_cache, second_catalog, second_lock, _, second_commit) =
+            accept(second.path(), "Second remote");
+
+        let unusable = first.path().join("unusable");
+        std::fs::write(&unusable, "").unwrap();
+        let _hostile = CacheEnv::set(&unusable.join("cache"));
+        let first_session = ReadSession::open(SessionOptions::new(
+            SelectionInput::new(first.path().to_path_buf())
+                .with_cache_root(first_cache.clone())
+                .with_selection_receipt(first_receipt),
+        ))
+        .unwrap();
+        let second_session = {
+            let _ambient = CacheEnv::set(&second_cache);
+            ReadSession::open(SessionOptions::new(
+                SelectionInput::new(second.path().to_path_buf()).with_bundle_id("test.docs".into()),
+            ))
+            .unwrap()
+        };
+
+        let operations = ["read".to_owned(), "show".to_owned()];
+        for (session, cache, catalog, lock, commit, body) in [
+            (
+                second_session,
+                second_cache,
+                second_catalog,
+                second_lock,
+                second_commit,
+                "Second remote",
+            ),
+            (
+                first_session,
+                first_cache,
+                first_catalog,
+                first_lock,
+                first_commit,
+                "First remote",
+            ),
+        ] {
+            let root = session.bundles()[0].root().unwrap();
+            assert!(root.starts_with(cache.canonicalize().unwrap()));
+            let guidance = session.load_guidance(&operations).unwrap();
+            assert_eq!(guidance[0].snapshot.as_ref().unwrap()["commit"], commit);
+            let token = ContextReceipt::issue(&guidance[0]).unwrap();
+            let receipt = ContextReceipt::parse(&token).unwrap();
+            session
+                .check_context_receipt(&receipt, root, &operations)
+                .unwrap();
+            let read = ExactRead::new("remote".into(), "a").unwrap().with_body();
+            let result = session.evaluate(QueryRequest::exact(vec![read])).unwrap();
+            assert_eq!(result.request_outcomes()[0].status(), ReadStatus::Acquired);
+            assert_eq!(result.passages()[0].text(), format!("# {body}\n"));
+            assert_eq!(std::fs::read(lock_path(&catalog)).unwrap(), lock);
+        }
+    }
+
+    #[test]
+    fn local_exact_read_ignores_an_unusable_cache() {
+        use crate::query::engine::{
+            ExactRead, QueryRequest, ReadSession, SelectionInput, SessionOptions,
+        };
+        use crate::query::evidence::ReadStatus;
+
+        let root = tempfile::tempdir().unwrap();
+        let unusable = root.path().join("unusable");
+        std::fs::write(&unusable, "").unwrap();
+        std::fs::write(root.path().join("a.md"), "---\ntype: Note\n---\n# Local\n").unwrap();
+        let _ambient = CacheEnv::set(&unusable.join("cache"));
+        let session = ReadSession::open(SessionOptions::new(
+            SelectionInput::new(root.path().to_path_buf()).with_path(".".into()),
+        ))
+        .unwrap();
+        let read = ExactRead::new("local".into(), "a").unwrap().with_body();
+        let result = session.evaluate(QueryRequest::exact(vec![read])).unwrap();
+        assert_eq!(result.request_outcomes()[0].status(), ReadStatus::Acquired);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn exact_revision_rejects_replaced_cache_bytes_and_preserves_committed_absence() {
+        use crate::query::engine::{
+            ExactRead, QueryRequest, ReadSession, SelectionInput, SessionOptions,
+        };
+        use crate::query::evidence::{ObservationCheck, ReadStatus};
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let _cache = CacheEnv::set(&dir.path().join("cache"));
+        let (repo, _) = fixture(dir.path());
+        let cwd = repo.join("bundles/docs");
+        let options = SessionOptions::new(SelectionInput::new(cwd).with_path(".".into()))
+            .with_primary_revision("HEAD".into());
+        let session = ReadSession::open(options).unwrap();
+        let root = session.bundles()[0].root().unwrap();
+        let replaced = root.join("a.md");
+        std::fs::set_permissions(&replaced, std::fs::Permissions::from_mode(0o600)).unwrap();
+        std::fs::write(&replaced, "# Changed outside the session\n").unwrap();
+        std::fs::write(root.join("new.md"), "# Outside the commit\n").unwrap();
+        let read = |name: &str| ExactRead::new(name.into(), name).unwrap().with_body();
+        let result = session
+            .evaluate(QueryRequest::exact(vec![read("a"), read("new")]))
+            .unwrap();
+        assert_eq!(result.request_outcomes()[0].status(), ReadStatus::Unknown);
+        assert_eq!(result.request_outcomes()[1].status(), ReadStatus::Failed);
+        assert!(result.passages().is_empty());
+        assert!(
+            result
+                .diagnostics()
+                .iter()
+                .any(|diagnostic| diagnostic.code() == "source-changed")
+        );
+        let dependency = result
+            .sources()
+            .iter()
+            .find(|dependency| dependency.locator() == "/a")
+            .unwrap();
+        assert_eq!(dependency.check(), ObservationCheck::Changed);
+        assert_eq!(
+            dependency.source_sha256(),
+            Some(sha256_hex(b"---\ntype: Note\n---\n# A\n").as_str())
+        );
+    }
+
+    #[test]
+    fn fixed_clock_local_snapshots_use_their_explicit_caches() {
+        use crate::bundle::snapshot_context::LocalObjects;
+        use crate::ports::clock::FixedClock;
+        use crate::query::engine::{
+            ExactRead, QueryRequest, ReadSession, SelectionInput, SessionOptions,
+        };
+
+        let dir = tempfile::tempdir().unwrap();
+        let hostile = dir.path().join("unusable-cache");
+        std::fs::write(&hostile, b"ordinary file").unwrap();
+        let _cache = CacheEnv::set(&hostile.join("child"));
+        let (repo, _) = fixture(dir.path());
+        let cwd = repo.join("bundles/docs");
+        let older = git_text(&repo, &["rev-parse", "HEAD"]).unwrap();
+        std::fs::write(cwd.join("a.md"), "# New\n").unwrap();
+        let newer = commit(&repo, "new content");
+        let clock = FixedClock("2026-11-30T12:00:00Z".into());
+        let open_diff = |revision, name| {
+            let cache = dir.path().join(name);
+            let selection = SelectionInput::new(cwd.clone())
+                .with_path(".".into())
+                .with_cache_root(cache.clone());
+            let options = SessionOptions::new(selection).with_primary_revision(revision);
+            let session = ReadSession::open_with(options, &clock, &LocalObjects).unwrap();
+            assert!(
+                session.bundles()[0]
+                    .root()
+                    .unwrap()
+                    .starts_with(cache.canonicalize().unwrap())
+            );
+            session
+        };
+        let earlier = open_diff(older, "cache-one");
+        let later = open_diff(newer, "cache-two");
+        let request = || {
+            QueryRequest::exact(vec![
+                ExactRead::new("note".into(), "/a").unwrap().with_body(),
+            ])
+        };
+        let newest = later.evaluate(request()).unwrap();
+        let oldest = earlier.evaluate(request()).unwrap();
+        assert_eq!(newest.passages()[0].text(), "# New\n");
+        assert_eq!(oldest.passages()[0].text(), "# A\n");
+        assert_eq!(newest.evaluated_at(), oldest.evaluated_at());
+    }
+
+    #[test]
+    fn version_two_remote_manifest_obeys_consumer_acceptance_and_verifies_offline() {
+        let _serial = ENV_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let dir = tempfile::tempdir().unwrap();
+        let _env = CacheEnv::set(&dir.path().join("cache"));
+        let (upstream, catalog) = fixture(dir.path());
+        std::fs::write(
+            upstream.join("bundles/docs/okf-bundle.yaml"),
+            "manifest_version: 2\nsettings: {saved_queries: {context: {query_version: 2, from: concept}}}\n",
+        )
+        .unwrap();
+        let revision = commit(&upstream, "declare manifest version two");
+        let registration = std::fs::read_to_string(&catalog).unwrap();
+        std::fs::write(
+            &catalog,
+            format!("{registration}      manifest_versions: [1]\n"),
+        )
+        .unwrap();
+        let error = plan_update(&catalog, None, &[]).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("remote manifest version rejected by consumer")
+        );
+        assert!(!lock_path(&catalog).exists());
+
+        std::fs::write(
+            &catalog,
+            format!("{registration}      manifest_versions: [1, 2]\n"),
+        )
+        .unwrap();
+        let plan = plan_update(&catalog, None, &[]).unwrap();
+        assert_eq!(
+            plan.candidate.bundles["test.docs"]
+                .observed
+                .manifest_version,
+            Some(2)
+        );
+        apply_plan(&catalog, &plan, true).unwrap();
+        let accepted_lock = std::fs::read(lock_path(&catalog)).unwrap();
+        std::fs::rename(&upstream, dir.path().join("offline-upstream")).unwrap();
+        let accepted = resolve_registration(&catalog, "test.docs").unwrap();
+        assert!(accepted.available);
+        assert_eq!(accepted.origin.commit.as_deref(), Some(revision.as_str()));
+        assert!(sync(&catalog, None, true).is_ok());
+        assert_eq!(std::fs::read(lock_path(&catalog)).unwrap(), accepted_lock);
     }
     #[test]
     fn plans_pin_exact_objects_detect_stale_inputs_and_preserve_read_only_snapshots() {

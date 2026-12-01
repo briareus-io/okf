@@ -8,7 +8,7 @@
 //! - an empty tool-local `ontology.yaml` (sidecar, spec-external — see knowledge/concepts/ontology-and-relationships.md) carrying only
 //!   the schema-version key so `okf ontology add` has a valid file to grow.
 //!
-//! Both are opt-in and neither is required for a conformant bundle. `init` never overwrites an
+//! The default options create both files. Callers can omit either file. `init` never overwrites an
 //! existing `index.md`/`ontology.yaml`; it reports which files it actually created.
 use std::path::{Path, PathBuf};
 

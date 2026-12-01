@@ -43,17 +43,8 @@ The workflow connects [stale](../commands/stale.md), [affected](../commands/affe
 [docs](../commands/docs.md). Meaningful rewrites route to
 [review-verify](review-verify.md).
 
-Use [catalog](../commands/catalog.md) inspection to establish effective identity, local locations
-and interpretation settings. Additional bundle examination is explicit; report unavailable members
-and keep current candidates separate from requested snapshot evidence.
-
 When outbound metadata changes, inspect `links --details --json` and compare occurrence paths,
 kinds, inverse labels and attributes rather than only deduplicated targets.
-
-Structured authoring follows the ontology skill's shared example. Use structured declaration
-YAML/file inputs and bulk apply for dependent schemas; use concept `--set-yaml`, object paths,
-or RFC 6902 patches for frontmatter. Review dry-run and actual diffs, preserve source lineage,
-and retain meaningful-change verification consequences. Model validation does not attest claims.
 
 Use a saved query to locate candidate concepts and `show --section` to read a named passage
 before editing. Use `affected` to trace the consumers of a changed source. A saved query

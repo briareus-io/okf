@@ -1,0 +1,41 @@
+manifest_version: 1
+workflows:
+  review-feature:
+    description: Review the triage note before editing a feature.
+    instructions: Read the triage note and check the proposed change with its owner.
+    uses_queries: [triage-notes]
+  copy-edit:
+    description: Copy edit a feature.
+    instructions: Preserve the meaning of its requirements.
+settings:
+  query_presets:
+    features:
+      operations: [list]
+      query: {type: Feature}
+  saved_queries:
+    notes-for-open-blockers:
+      from: concept
+      steps:
+        - backlinks:
+            kind: [blocks]
+            related_type: [Defect]
+            related_filter: ['state="open"']
+        - backlinks:
+            related_type: [Note]
+            related_filter: ['owner exists']
+      select: [title, owner]
+    triage-notes:
+      from: concept
+      steps:
+        - backlinks: {kind: [blocks], related_type: [Defect]}
+        - links: {kind: [has-triage-note], related_type: [Note]}
+      select: [title, owner]
+    all-open-blockers:
+      from: {list: {preset: features}}
+      steps:
+        - backlinks: {kind: [blocks], related_type: [Defect], related_filter: ['state="open"']}
+    triage-for-defect:
+      from: concept
+      steps:
+        - links: {kind: [has-triage-note], related_type: [Note]}
+      select: [owner]

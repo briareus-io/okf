@@ -3,7 +3,7 @@ type: Reference
 audience: contributor
 title: Bundle manifest and guidance
 description: >-
-  Design of portable bundle configuration, agent guidance, workflows, support resources,
+  Ownership of portable bundle configuration, agent guidance, workflows, support resources,
   and explicit query presets.
 ---
 # Bundle manifest and guidance
@@ -13,8 +13,7 @@ OKF skills and higher-level skills consume the same instructions, avoiding copie
 or wrapper skills. The CLI resolves structured configuration and delivers context; agents interpret
 the instructions within the user's task. Authors remain responsible for maintaining that content.
 
-This design defines the configuration and agent-context architecture introduced in CLI 0.6. For
-operational examples, use [Customize a bundle](../../guides/customize-a-bundle.md); for field and
+For operational examples, use [Customize a bundle](../../guides/customize-a-bundle.md); for field and
 command details, use [Configuration](../../reference/configuration.md) and `okf schema`.
 [Remote dependencies](remote-bundles.md) extend the catalog without moving consumer policy into
 upstream manifests.
@@ -54,11 +53,17 @@ rebased to different content.
 
 ## Schema and compatibility
 
-`manifest_version: 1` identifies the schema and its semantics independently of the CLI release.
-Several CLI releases can support the same schema, and a CLI may retain multiple readers. `okf
-schema` advertises supported manifest, catalog, and lock versions. A schema version changes when an
-older reader could not safely interpret the new contract, not for documentation changes or edits
-to instruction prose.
+`manifest_version` selects the reader for the bundle configuration. It is independent of the CLI,
+catalog, and lock versions. Use `okf schema` to inspect the versions a binary supports.
+
+The manifest v2 reader accepts versioned saved query definitions under
+`settings.saved_queries`, including `query_version: 2`. Unversioned definitions keep the
+endpoint lookup and projection behavior in either supported manifest version. A v1 manifest or legacy TOML
+cannot carry a versioned definition. The v2 YAML reader rejects aliases, tags, duplicate
+keys, merge keys, and non-string mapping keys. Configuration migration preserves supported
+versions and refuses incompatible settings, including a legacy declaration with the same name
+as a versioned query. Remote consumers choose which supported versions
+they accept with the catalog's `accepts.manifest_versions` policy.
 
 The manifest contains optional `description`, `settings`, `guidance`, `workflows`, and `extensions`
 sections. Settings include ontology location, query limits, lint severities, write policy, views,
@@ -74,46 +79,13 @@ available so users can repair configuration.
 The manifest is a tooling extension. Its absence does not invalidate a core OKF bundle, and its
 instructions cannot redefine core conformance.
 
-## Example manifest settings
+## Views and query presets
 
-A documentation bundle can carry lint policy, reusable views, and explicit query presets together:
-
-```yaml
-manifest_version: 1
-description: Product documentation and executable CLI examples.
-settings:
-  ontology: ontology.yaml
-  query:
-    scan_limit: 1000
-  lint:
-    source_unrecorded: off
-    broken_link: error
-  views:
-    commands:
-      columns: ["$id", title, group, mutates, description]
-    guides:
-      columns: ["$id", title, audience, description]
-      expand: [uses]
-  query_presets:
-    writing-commands:
-      description: Commands that declare authored mutations.
-      operations: [search, list]
-      query:
-        type: Command
-        facet_filter: ["mutates=true"]
-```
-
-The `commands` view changes presentation; the `writing-commands` preset narrows results only when
-explicitly selected. The `guides` view uses the bundle ontology's declared `uses` relationship for
-expansion. JSON view projections/expansion require the view's explicit `extended_output: true`
-setting; human views do not silently alter ordinary machine results.
-
-Here `source_unrecorded: off` suppresses the missing-baseline warning for a documentation bundle
-that preserves provenance without maintaining every fingerprint. It does not disable missing-source
-checks, stale checks, or verification requirements. The repository's real manifest preserves its
-existing lint policy and both views; the [live-bundle tour](../../guides/tour-the-bundle.md) exercises
-them. The [customization guide](../../guides/customize-a-bundle.md) creates a complete scratch bundle
-with lint settings, a view, a preset, an instruction file, and a workflow.
+Views control presentation. Query presets narrow an operation when the caller selects them. A view
+can expand declared relationships in human output. JSON projection and expansion through a view
+require its explicit `extended_output: true` setting. The [live-bundle tour](../../guides/tour-the-bundle.md)
+uses the manual’s own views and presets. [Customize a bundle](../../guides/customize-a-bundle.md)
+shows how to declare them alongside a workflow and its instructions.
 
 ## Discovery and effective settings
 
@@ -130,7 +102,7 @@ Equal or nested registered roots are invalid. Selection and examination scope ar
 registration does not authorize catalog-wide traversal.
 
 Structured settings resolve from built-in defaults, compatible legacy values, manifest settings, and
-supported explicit command options. During TOML compatibility, equal old/new values may coexist;
+supported explicit command options. When both TOML and manifest settings are present, equal values may coexist;
 conflicting values fail with their origins identified. Paths retain their original bases until
 migration explicitly rebases them. Local overrides change registered locations, not guidance, write
 gates, accepted snapshots, or ontology meaning. Explicit options retain their own documented
@@ -174,8 +146,7 @@ Each instruction-bearing rule or workflow has exactly one of `instructions` and
 `instructions_file`. The global body is optional. Instruction files are required readable UTF-8
 content, resolved with bundle-relative containment and symlink checks. They are loaded fully when
 the associated guidance is selected. Missing or unreadable required files block dependent work.
-Ordinary links inside them do not recursively include instructions, and remote instruction
-includes are outside this design.
+Instruction files are local. Links in their text remain ordinary links.
 
 Guidance is local to its declaring bundle. Ordinary concepts are evidence, not instructions merely
 because they contain imperative text. Cross-bundle tasks retain the origin of every applicable rule.
@@ -206,7 +177,8 @@ okf bundle context knowledge --all --json
 | Request | Content |
 | --- | --- |
 | No operation/workflow | Effective settings, global instructions, scoped-rule/workflow inventory |
-| `--operation` | Global instructions and the union of matching rules |
+| `--operation` | Global instructions and matching mandatory rules. Matching reference-tier rules appear as summaries. |
+| `--rule <id>` | Expand the selected rule, including reference-tier material, for inspection. |
 | `--workflow` | Selected procedure, input definitions/effective values, declared resources and outputs |
 | `--query` with an operation | Validated effective query options, without executing the query |
 | `--all` | Every instruction and workflow body for inspection |
@@ -226,11 +198,13 @@ labeled `task-guidance`; full inspection and historical context are labeled `ins
 is not authorization, and inspection is not activation. Omitted bodies are marked as summaries;
 required instruction delivery must be complete or explicitly incomplete.
 
-The `context_digest` covers the manifest, effective settings and origins, loaded instruction-file
-digests, ontology interpretation, snapshot identity, and operation/workflow/query/input selection.
-An instruction-file edit invalidates context even if the manifest is unchanged. The digest format
-has its own identifier. Digests identify content, not compliance, authority, or factual truth.
-Optional scripts and resources have separate content identities and must be checked when used.
+Within a bundle the CLI delivers a shared instruction file once. Later records point to its first
+record through `instructions_ref`. Each referring record keeps its own instruction role.
+
+The version 2 context digest covers the manifest, effective settings and origins, loaded instruction
+files, ontology interpretation, snapshot identity, selection, and the resources of selected workflows.
+Editing an instruction file or a selected resource can invalidate a context receipt even when the
+manifest is unchanged. A consumer can recheck the receipt before using the context.
 
 ## Output contract
 
@@ -354,8 +328,8 @@ Support Markdown is not routed through concept mutation/parsing APIs.
 applies the tooling namespace exclusion and identifies that profile in results. Older core-only
 readers may treat support Markdown as concepts and reject files without frontmatter. A
 bundle-profile pass therefore does not imply compatibility with such readers. Excluding support
-files from a distribution can restore a core-oriented layout but removes workflow resources; a
-general export transformation is outside this feature.
+files from a distribution removes the resources used by workflows. A recipient running those
+workflows needs another way to obtain the required files.
 
 ## Validation and migration
 
@@ -387,8 +361,7 @@ information, and rolls back failed publication. Multi-file migration is recovera
 filesystem-wide atomicity. The legacy file is removed only when no remaining content requires it.
 Ordinary doctor and safe-fix modes do not implicitly migrate workspace configuration.
 
-CLI 0.6 retains TOML compatibility and historical readers. A future removal boundary requires a
-separate documented migration policy; this design does not assign an arbitrary removal release.
+The CLI can read legacy TOML configuration before migration.
 Historical reads use the selected revision's manifest, ontology, and instructions, report missing
 evidence, and never substitute current files silently. Historical instruction inspection does not
 authorize execution. Snapshot-selection semantics are defined in the remote design.
@@ -432,8 +405,7 @@ settings:
       details: true
 ```
 
-Select a preset with `--preset blocking-defects`. The first release has no automatic semantic
-filter defaults. Begin with no predicates, apply one compatible explicit preset, then replace each
+Select a preset with `--preset blocking-defects`. Filtering starts with no predicates. Apply one compatible explicit preset, then replace each
 category supplied on the command line. `--clear-filter` removes a preset category and conflicts
 with supplying that same category. Presets do not inherit. Search/list primary presets use their
 own typed `query` fields; expansion predicates are separate from primary-hit selection.
@@ -466,17 +438,15 @@ remain unknown; a local catalog is not proof of global backlink completeness.
 
 ## Rationale and boundaries
 
-A structured sidecar was chosen over a single prompt because deterministic selectors and validation
-make required instructions discoverable. Ordinary guidance concepts would offer knowledge-graph
-features but require an instruction bootstrap and blur evidence with authority. Full bundled skill
-packages would introduce installation, routing, and execution machinery beyond local customization.
+The manifest gives the CLI a deterministic place to discover and validate task instructions before
+reading concepts. A retrieved concept can contain imperative text. Its content still serves as evidence, and the
+selected manifest supplies the applicable guidance.
 
 A pointer to changing information can be modeled through ordinary fields and guidance. A URL alone
 does not distinguish a live destination from a citation. Storing a pointer does not fetch it; an
 answer based on consulting it records observation/version evidence. No built-in pointer type or
 freshness guarantee is introduced.
 
-Operational reports and registries can live in support files; queryable reports/issues belong in
-ordinary concepts. Evaluation cases and scripts can be stored and invoked through authorized
-workflows, but evaluation execution semantics, standardized registry schemas, scheduling, automatic
-hooks, recursive instruction includes, and automatic query defaults require separate designs.
+Use support files for operational reports and scripts. A report that readers need to query belongs
+in an ordinary concept. Selecting a workflow exposes its procedure and supporting resources. The
+caller decides when to run a script and checks the resulting output.

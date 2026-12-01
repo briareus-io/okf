@@ -1,6 +1,18 @@
 # CLI commands
 
-Start with a task below. Each page owns its exact arguments and supported global options. See [shared contracts](../reference/command-contracts.md), [generated globals and records](../reference/cli-contracts.md), and [configuration](../reference/configuration.md).
+Choose a task below. Each command page lists its arguments. See [shared contracts](../reference/command-contracts.md), [generated globals and records](../reference/cli-contracts.md), and [configuration](../reference/configuration.md).
+
+## Explore a bundle
+
+From this repository, run these commands to browse the documentation, find feedback topics, and read the guide:
+
+```sh
+okf browse knowledge
+okf search knowledge --text "feedback" --limit 5
+okf show guides/capture-local-feedback knowledge
+```
+
+Use [show](show.md) for one concept and [read](read.md) to collect several concepts or sections in one invocation.
 
 ## Find, inspect and preview
 
@@ -18,14 +30,15 @@ Start with a task below. Each page owns its exact arguments and supported global
 - [okf changeset plan](changeset-plan.md) — Validate and preview coordinated single-bundle changes without publishing authored files.
 - [okf graph](graph.md) — Renders the entire link graph or a direction- and depth-bounded neighborhood as mermaid, dot, or graphml.
 - [okf links](links.md) — Lists the normalized direct concept links defined by one concept and reports whether each target exists.
-- [okf list](list.md) — Lists all concepts (search with no filter).
+- [okf list](list.md) — Lists concepts within the selected scope and scan budget.
 - [okf ontology field-type list](ontology-field-type-list.md) — List authored reusable field types and their effective definitions.
 - [okf ontology field-type show](ontology-field-type-show.md) — Inspect one authored reusable field type and its effective definition.
 - [okf ontology list](ontology-list.md) — Lists the concept types defined in the tool-local ontology.yaml with their descriptions.
 - [okf ontology show](ontology-show.md) — Shows one concept type's fields and typed reference rules with cardinality.
 - [okf resolve](resolve.md) — Resolves a link or concept id to a concrete bundle-relative file path.
 - [okf search](search.md) — Searches concepts by type, tag, free text, and/or frontmatter field, returning matching concept records.
-- [okf query](query.md) — Run a named chain of concept and relationship reads.
+- [okf query](query.md) — Run a saved read chain or acquire evidence and evaluate requirements from a versioned definition.
+- [okf read](read.md) — Acquire a batch of exact concept bodies, sections, or metadata.
 - [okf show](show.md) — Shows a concept in full, as a heading outline with line numbers, or as a selected line range.
 
 ## Check quality, freshness and impact
@@ -40,19 +53,19 @@ Start with a task below. Each page owns its exact arguments and supported global
 - [okf scan](scan.md) — Walks the physical bundle tree and reports every Markdown file without parsing concepts.
 - [okf source-scan](source-scan.md) — Inventories every regular file in a source directory without parsing it as an OKF bundle.
 - [okf stale](stale.md) — Detects extension fingerprint drift and lifecycle expiry using offset-aware, inclusive stale_after comparison.
-- [okf stats](stats.md) — Bundle summary: counts by type, trust-tier distribution, corrected stale count, and orphan count.
+- [okf stats](stats.md) — Bundle summary: counts by type, trust-tier distribution, count of concepts with stale findings, and orphan count.
 - [okf validate](validate.md) — Conformance validation: the spec's three hard rules only (parseable frontmatter, non-empty type, reserved-filename structure).
 
 ## Create, edit and maintain
 
 - [okf add](add.md) — Adds a new concept document, scaffolded from the ontology so required fields and reference keys start present.
-- [okf artifact put](artifact-put.md) — Creates or deliberately replaces an opaque local artifact without refreshing citing concepts.
+- [okf artifact put](artifact-put.md) — Writes opaque artifacts and conforming reserved Markdown within a selected bundle.
 - [okf changeset apply](changeset-apply.md) — Publish validated coordinated record changes with guarded inputs and recoverable per-file writes.
 - [okf changeset recover](changeset-recover.md) — Recover interrupted publication without overwriting intervening edits.
-- [okf edit](edit.md) — Losslessly edits a concept's frontmatter or body and invalidates its prior verification.
+- [okf edit](edit.md) — Edits a concept’s frontmatter or body and invalidates prior verification on a meaningful change.
 - [okf format](format.md) — Format YAML and opt-in Markdown prose without changing values or verification.
 - [okf init](init.md) — Creates a new empty OKF bundle: base structure plus a starter ontology.yaml.
-- [okf mv](mv.md) — Moves or renames a concept and rewrites every inbound link.
+- [okf mv](mv.md) — Moves a concept and rewrites its affected links and references within the selected bundle.
 - [okf ontology add](ontology-add.md) — Defines a new concept type with its typed fields and reference rules, written to ontology.yaml through the lossless ontology editor.
 - [okf ontology apply](ontology-apply.md) — Applies dependent ontology declarations and explicit removals in one validated write.
 - [okf ontology field-type add](ontology-field-type-add.md) — Adds a reusable structured field type to the ontology.
@@ -62,11 +75,12 @@ Start with a task below. Each page owns its exact arguments and supported global
 - [okf ontology update](ontology-update.md) — Modifies the fields or references of an existing concept type.
 - [okf refresh](refresh.md) — Re-records source fingerprints after a change has been acknowledged, clearing the drift that stale would report.
 - [okf rm](rm.md) — Removes a concept, refusing if backlinks would dangle unless --force is given.
-- [okf verify](verify.md) — Appends a verified entry, the write side of trust, raising a concept's derived tier (unverified to machine-confirmed to human-reviewed).
+- [okf verify](verify.md) — Record a document-level verification event with the reviewer and time.
 
 ## Render documentation
 
-- [okf docs](docs.md) — Generates documentation from a bundle: progressive-disclosure index.md files, or html, md, pdf, graphml, or obsidian output via --format.
+- [okf docs](docs.md) — Export a bundle as Markdown, HTML, GraphML, or Obsidian Markdown, or regenerate its directory indexes.
+- [okf render](render.md) — Render captured knowledge and evidence from a complete query result.
 
 ## Inspect the tool and catalog
 
@@ -81,10 +95,15 @@ Start with a task below. Each page owns its exact arguments and supported global
 
 ## Local feedback
 
-- [okf learn enable](learn-enable.md) — Enable fixed-outcome counting after interactive consent.
-- [okf learn disable](learn-disable.md) — Stop counting and retain managed feedback.
-- [okf learn status](learn-status.md) — Inspect the private state location, consent, draft count, and data size.
-- [okf learn report](learn-report.md) — Rank affected invocations within each command and CLI version.
-- [okf learn purge](learn-purge.md) — Delete managed counts and drafts and disable collection.
-- [okf learn draft](learn-draft.md) — Create a synthetic Markdown draft with collection on or off.
-- [okf learn export](learn-export.md) — Preview a local destination and draft, then confirm the exact copy.
+[Write and export feedback](../guides/capture-local-feedback.md#create-a-draft) with counting enabled or disabled.
+
+- [okf learn draft](learn-draft.md) — Create a private Markdown draft.
+- [okf learn export](learn-export.md) — Preview a draft and copy it to a chosen local file.
+
+[Count recurring CLI outcomes](../guides/capture-local-feedback.md#optionally-count-recurring-cli-outcomes) to see how often recognized patterns occur.
+
+- [okf learn status](learn-status.md) — Check whether counting is enabled and where drafts are stored.
+- [okf learn enable](learn-enable.md) — Start counting after confirming in a terminal.
+- [okf learn report](learn-report.md) — See which patterns occurred and how many invocations each affected.
+- [okf learn disable](learn-disable.md) — Stop counting and keep existing counts and drafts.
+- [okf learn purge](learn-purge.md) — Delete managed counts and drafts and disable counting.

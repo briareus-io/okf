@@ -156,9 +156,8 @@ okf bundle context --bundle-id acme.product --scope-bundle acme.finance --operat
 okf query metric-policies metrics/revenue --bundle-id acme.product --scope-bundle acme.finance --json
 ```
 
-Use `--body` in place of the saved projection when you need the policy prose. Check
-`okf query --help` on the readers that will use the manifest. Older CLIs can reject
-`settings.saved_queries` while loading a bundle.
+Use `--body` in place of the saved projection when you need the policy prose. Validate
+the manifest with each reader that will share it before distributing the bundle.
 
 ## Separate repositories
 

@@ -50,15 +50,8 @@ The workflow connects [browse](../commands/browse.md), [search](../commands/sear
 [artifact show](../commands/artifact-show.md). Use [migrate](migrate.md) or [ingest](ingest.md)
 for existing material and [repair](repair.md) for an existing knowledge base.
 
-Use [catalog](../commands/catalog.md) inspection to establish effective identity, local locations
-and interpretation settings. Additional bundle examination is explicit; report unavailable members
-and keep current candidates separate from requested snapshot evidence.
-
-When a new bundle needs a repeatable read, define it in `settings.saved_queries` and test it
-against a known starting concept. The worked guide shows the ontology, manifest, and expected
-endpoint together. [Save and run a query](../guides/save-and-run-queries.md)
-
-Structured authoring follows the ontology skill's shared example. Use structured declaration
-YAML/file inputs and bulk apply for dependent schemas; use concept `--set-yaml`, object paths,
-or RFC 6902 patches for frontmatter. Review dry-run and actual diffs, preserve source lineage,
-and retain meaningful-change verification consequences. Model validation does not attest claims.
+For a repeatable relationship lookup, define the chain in `settings.saved_queries` and test it
+against a known concept or preset. For selections with required evidence, declare a versioned
+query in a v2 manifest and check the outcomes against known examples. See
+[Save and run a query](../guides/save-and-run-queries.md) and
+[Give an agent the context it needs for a task](../guides/compile-context.md).

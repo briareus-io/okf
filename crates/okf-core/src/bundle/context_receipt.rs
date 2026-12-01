@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ContextReceipt {
     pub version: u32,
@@ -69,6 +69,52 @@ impl ContextReceipt {
         operations: &[String],
         commands: &[String],
     ) -> Result<BundleContext> {
+        self.check_with(root, operations, |request| {
+            manifest::context(root, request, commands)
+        })
+    }
+
+    /// Check a receipt against context reconstructed under the caller's selected read session.
+    pub fn check_in(
+        &self,
+        selected: &super::context::Context,
+        root: &Path,
+        operations: &[String],
+        commands: &[String],
+        overrides: Option<&Path>,
+    ) -> Result<BundleContext> {
+        self.check_with(root, operations, |request| {
+            manifest::context_with(selected, root, request, commands, overrides)
+        })
+    }
+
+    pub(crate) fn check_in_cache(
+        &self,
+        selected: &super::context::Context,
+        root: &Path,
+        operations: &[String],
+        commands: &[String],
+        overrides: Option<&Path>,
+        cache: &super::remote::CacheLocation,
+    ) -> Result<BundleContext> {
+        self.check_with(root, operations, |request| {
+            manifest::context_with_capabilities_in_cache(
+                selected,
+                root,
+                request,
+                Some(commands),
+                overrides,
+                cache,
+            )
+        })
+    }
+
+    fn check_with(
+        &self,
+        root: &Path,
+        operations: &[String],
+        load: impl FnOnce(ContextRequest) -> Result<BundleContext>,
+    ) -> Result<BundleContext> {
         if std::fs::canonicalize(root)? != self.root {
             return Err(invalid("bundle root differs"));
         }
@@ -77,7 +123,7 @@ impl ContextReceipt {
                 return Err(invalid(format!("operation {operation:?} was not covered")));
             }
         }
-        let current = manifest::context(root, self.selection.clone(), commands)?;
+        let current = load(self.selection.clone())?;
         if current.selection.inspection {
             return Err(invalid(
                 "execution token cannot be used for historical inspection",

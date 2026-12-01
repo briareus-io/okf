@@ -17,7 +17,10 @@ fn set(operations: Vec<Operation>) -> ChangeSet {
 fn digest_matches_plan_and_rejects_pending_journal() {
     let root = tempfile::tempdir().unwrap();
     fs::write(root.path().join("old.md"), note("old\n")).unwrap();
+    let shared = transaction::reader_locks(&[root.path().to_path_buf()]).unwrap();
     let digest = changeset::digest_read_only(root.path()).unwrap();
+    assert!(transaction::writer_lock(root.path()).is_err());
+    drop(shared);
     let plan = changeset::prepare(
         root.path(),
         &set(vec![Operation::Create {
@@ -28,7 +31,10 @@ fn digest_matches_plan_and_rejects_pending_journal() {
     .unwrap();
     assert_eq!(digest, plan.base_digest);
     fs::create_dir(root.path().join(transaction::JOURNAL)).unwrap();
-    assert!(changeset::digest_read_only(root.path()).is_err());
+    let error = changeset::digest_read_only(root.path()).unwrap_err();
+    assert_eq!(error.exit_code(), 2);
+    assert_eq!(error.reason(), None);
+    assert!(error.to_string().contains("pending transaction"));
 }
 
 #[test]

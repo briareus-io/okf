@@ -21,8 +21,4 @@ Maps a repository or directory for ingest workflows. Unlike [okf scan](scan.md),
 |----------|------|----------|-------------|
 | `<directory>` | positional | yes | Source directory to inventory; it need not be an OKF bundle |
 
-Global `--json` requests NDJSON.
-
-Output stream: `source-file`.
-
-Supported global options: `--json`.
+[Global options and command support](../reference/cli-contracts.md#options-for-source-scan)

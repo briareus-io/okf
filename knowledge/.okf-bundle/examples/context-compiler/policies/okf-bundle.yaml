@@ -1,0 +1,40 @@
+manifest_version: 1
+guidance:
+  instructions: |-
+    This is synthetic fixture data. Review actors and timestamps are fictional test inputs, not
+    records of real review.
+
+    Policies are candidates selected by declared role and use-case tags. Tags alone establish
+    neither applicability nor authority.
+  rules:
+  - id: interpret-policy-applicability
+    description: Distinguish policy routing, applicability, effect, and governing
+      references.
+    operations:
+    - query
+    - show
+    - links
+    - backlinks
+    tier: mandatory
+    instructions: |-
+      Evaluate applies, excluded, and unknown through the query's declared decision mapping. Do not
+      treat an unknown obligation as excluded. Preserve obligation versus preference and each
+      governing reference's section, purpose, and required flag. Supporting artifact references remain
+      locators unless a separately supported acquisition is requested; do not fetch the external
+      fixture URI.
+settings:
+  formatting:
+    yaml:
+      style: readable
+      line_width: 100
+  query_presets:
+    technician-meter-policies:
+      description: Find policies tagged for a technician replacing a meter.
+      operations:
+      - search
+      - list
+      query:
+        type: Policy
+        tag: role:technician
+        facet_filter:
+        - tags[] = "use:meter-replacement"

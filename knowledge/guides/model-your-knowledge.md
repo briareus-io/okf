@@ -23,7 +23,19 @@ sources:
 ---
 # Model and edit structured knowledge
 
-A guide can declare its intended audience and identify the commands it teaches. This example defines the `audience` field, changes its value with a guarded patch, and adds a typed `uses` relationship that can be queried from either end. Start in an empty working directory.
+“Which guides are for contributors, and which commands do they teach?” A reader can search for words
+in prose, but a team that asks this regularly can record the audience as a field and the commands as
+relationships. Here is what those parts of the finished guide look like:
+
+```yaml
+type: Guide
+audience: contributor
+uses: [/commands/check]
+```
+
+Start in an empty working directory. First define what values an audience can take. Then declare
+what `uses` can point to and read the relationship in both directions. When responsibility for the
+guide changes, use a guarded edit to update its audience.
 
 ## Define the audience field
 
@@ -67,40 +79,6 @@ audience: user
 ```
 
 Check the [standard frontmatter fields](../concepts/bundles-and-concepts.md#standard-frontmatter-fields) before choosing custom names. For instance, the CLI reports an incompatible top-level `status` declaration as an advisory. Text output sends it to stderr. JSON output includes advisories in the change record's `findings` array. An advisory configured as `error` still permits an otherwise valid ontology write.
-
-## Change the audience with a guarded patch
-
-Use the [example patch](../references/authoring/concept-patch.json) when changing a guide intended for users into a contributor guide. The first operation checks the current audience before the patch replaces it and adds tags.
-
-**File: `concept-patch.json`**
-
-```json
-[
-  {"op": "test", "path": "/audience", "value": "user"},
-  {"op": "replace", "path": "/audience", "value": "contributor"},
-  {"op": "add", "path": "/tags", "value": ["worked-example", "authoring"]}
-]
-```
-
-Preview the metadata diff.
-
-```sh
-okf edit guides/example bundle --patch @concept-patch.json --dry-run
-```
-
-After reviewing it, apply the patch.
-
-```sh
-okf edit guides/example bundle --patch @concept-patch.json
-```
-
-Inspect the guide.
-
-```sh
-okf show guides/example bundle
-```
-
-Expect `audience: contributor` and the tags `worked-example` and `authoring`. If you apply the patch again, its first test fails and the file stays unchanged. Patch paths use JSON Pointer syntax. Here `/audience` addresses the top-level frontmatter key.
 
 ## Declare and query a relationship
 
@@ -147,6 +125,50 @@ okf search bundle --type Guide --expand uses --target-field title --json
 ```
 
 Look for `Check` in the related concept's returned fields. The [manual's ontology](../ontology.yaml) also declares Guide-to-Topic `explains` references. The [bundle tour](tour-the-bundle.md) shows these relationships on real concepts.
+
+The authored `uses` field answers “Which command does this guide teach?” from the guide, and “Which
+guides teach this command?” from the command. When a reader needs all guides for an audience, use
+the field directly:
+
+```sh
+okf search bundle --type Guide --field audience=user
+```
+
+At this point `/guides/example` appears for the user audience. The edit below moves it to the contributor audience.
+
+## Change the audience with a guarded patch
+
+Use the [example patch](../references/authoring/concept-patch.json) when changing a guide intended for users into a contributor guide. The first operation checks the current audience before the patch replaces it and adds tags.
+
+**File: `concept-patch.json`**
+
+```json
+[
+  {"op": "test", "path": "/audience", "value": "user"},
+  {"op": "replace", "path": "/audience", "value": "contributor"},
+  {"op": "add", "path": "/tags", "value": ["worked-example", "authoring"]}
+]
+```
+
+Preview the metadata diff.
+
+```sh
+okf edit guides/example bundle --patch @concept-patch.json --dry-run
+```
+
+After reviewing it, apply the patch.
+
+```sh
+okf edit guides/example bundle --patch @concept-patch.json
+```
+
+Inspect the guide.
+
+```sh
+okf show guides/example bundle
+```
+
+Expect `audience: contributor` and the tags `worked-example` and `authoring`. If you apply the patch again, its first test fails and the file stays unchanged. Patch paths use JSON Pointer syntax. Here `/audience` addresses the top-level frontmatter key.
 
 ## Check the result and choose an edit form
 

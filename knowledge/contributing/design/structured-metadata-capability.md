@@ -8,7 +8,7 @@ description: Selector, nested validation, occurrence pairing, index coverage, an
 
 The CLI interprets declared bundle metadata at read and lint time. This document records the
 invariants shared by the selector walker, ontology validator, graph builder, and query pipeline.
-For the ontology and documents used by the capability scenarios, see
+For a worked ontology and documents, see
 [Query structured records and their relationships](../../guides/query-structured-records.md).
 [Structured authoring](../decisions/structured-authoring.md) covers mutation semantics.
 
@@ -149,8 +149,7 @@ extensionless concept references remain supported. Cardinality counts authored t
 occurrences, including unresolved targets, rather than deduplicated neighbors. Missing
 branches contribute no occurrences; nested mandatory values are checked by field declarations.
 
-Missing target warnings for declared references remain configurable for CI; body-link rules
-retain their existing severity. One occurrence does not produce duplicate broken-link and
+Lint settings control the severity of missing declared targets and broken body links. One occurrence does not produce duplicate broken-link and
 nested-reference findings. Out-of-scope resolution remains distinct from a proven missing file, and
 candidate content does not satisfy requested-version target-type checks.
 
@@ -239,7 +238,7 @@ entries remain link-check concerns. Findings sort by bundle, directory, child, a
 A missing eligible index produces one `index-missing` finding instead of one per child.
 Unreadable indexes produce I/O diagnostics instead of successful empty coverage.
 Synthesized browsing does not satisfy an on-disk index check. Lint does not regenerate
-indexes, and existing generation can replace an authored index body.
+indexes. Running the index generator can replace an authored index body.
 
 ## Query pipeline
 
@@ -247,7 +246,8 @@ indexes, and existing generation can replace an authored index body.
 
 Apply document conditions before ranking. Separate filters combine with AND. Uppercase OR
 combines alternatives within one typed filter. Equality on nested selectors is existential.
-Separate conditions can match different list items. Relationship predicates use occurrence
+Separate search conditions can match different list items. A [versioned query](../../reference/versioned-queries.md)
+can use a record predicate to test several conditions on the same item. Relationship predicates use occurrence
 paths to keep edge attributes correlated. For an authored list, `in` accepts any candidate
 value and `not in` excludes a match anywhere in the selected values. A selected empty list
 passes negative membership. Missing or null fields fail both operations. Equality and membership

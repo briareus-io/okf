@@ -17,8 +17,9 @@ and testing depend on terminal or agent behavior.
 ## Choice
 
 Keep deterministic operations in core, arguments/output/exit codes in the CLI, and judgment in
-skills. Route filesystem, Git, clock and network effects through ports. Core returns findings with
-severities; the CLI maps results and thresholds to process exit codes.
+skills. Source and freshness checks accept effect ports for controlled reads. Core mutation code
+owns the filesystem locking and publication protocol. Core returns findings with severities, and
+the CLI maps results and thresholds to process exit codes.
 
 ## Alternatives
 

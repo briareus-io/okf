@@ -15,7 +15,9 @@ Add named bundles when the question needs them; catalog registration alone does 
 | Metadata on outbound targets | Selected `--expand` rules and `--target-field` selectors |
 | Authored outgoing assertions and their conditions | `links --details`; preserve distinct occurrences to the same target |
 | Incoming assertions and their conditions | `backlinks --details` in the necessary scope |
-| Supporting prose | Open only relevant concepts after metadata identifies them |
+| Known sections from several concepts | `read --from` with one key per requested body, section, or projection |
+| Selections and requirements defined in a manifest v2 query | Run the named query with its declared inputs and inspect its requirement outcomes |
+| Supporting prose for a single concept | Open the relevant concept after metadata identifies it |
 
 For a few metadata fields, use `okf search <bundle> --project '$id' --project 'owner' --limit 10 --json`
 and inspect separate projection records before opening bodies.
@@ -39,8 +41,7 @@ qualified bundle/concept/version identity, not an unqualified ID. An explicit pr
 
 Unprojected concept records reserve `id` for the computed concept path. An authored frontmatter
 `id` is retained under `frontmatter_conflicts.id`; other computed-field collisions are retained in
-the same object. This is the existing output contract, not evidence that authored identity was
-discarded. Keep loaders compatible with that layout until deliberately migrating them.
+the same object. A consumer using authored IDs should read that field when the two keys collide.
 
 Use `--project '$id' --project id` to select the computed path and authored ID separately in
 projection records. For example, `/tasks/T1` can move while its authored `T1` remains the application
@@ -211,8 +212,7 @@ links to Notes, run `okf query triage-notes features/export --bundle-id acme.pro
 A preset-start definition takes no concept argument. CLI filters such as `--tag urgent` apply to
 the final notes. Use `--outline` to discover a heading path and `--section '["Operations","Recovery"]'`
 to read it across matches. Check section warnings, stage counts and completeness in
-`saved-query-summary` and the operation trailer before making exhaustive claims. Older installations
-can use sequential links/backlinks and show with an outline and line range.
+`saved-query-summary` and the operation trailer before making exhaustive claims.
 
 For `strategy: outgoing`, examination counts cover documents reached by this local chain.
 A complete result supports a reachability claim within the selected scope. Use validation for
@@ -222,3 +222,46 @@ historical reads. In either strategy, a budget-deferred endpoint can leave later
 with partial matching. When a section path is missing or ambiguous, check its per-concept
 warning and `section_errors`, then inspect that concept’s outline. Other matches may still
 have delivered their sections.
+
+## Acquire and deliver context
+
+Choose an exact request when you already know the target IDs and fields or sections. Choose a
+versioned saved query when the manifest defines how to discover and evaluate the evidence. For
+interoperability checks, `okf version --json` reports supported manifest, request, artifact,
+and operation-stream versions separately.
+
+Inspect definitions with `okf bundle context <bundle> --operation query --format agent`. Reload
+the applicable guidance in each participating bundle as described in the shared protocol.
+Workflow inspection can show its declared `uses_queries` without running them. For a v2 definition with a concept start, use
+`okf query <name> <concept-id> --bundle <bundle> --inputs @inputs.yaml --explain --json` when
+inputs and explanation are needed. For a list or search preset start, omit the concept ID. Pass one mapping using
+the declared names and types. Leave defaulted values out when the declared default applies.
+Explicit null is rejected by the current input types. Follow the definition's
+source policy. Pass a prior complete acquired stream
+with `--expect @result.ndjson` if the definition requires a match or the task needs comparison.
+Use the prior result to compare observations while reading the requested sources anew.
+Use the definition's inputs to vary selection rather than legacy shaping flags.
+
+For explicitly known sections or metadata, use
+`okf read <bundle> --from @reads.yaml --json` for the keyed reads. Load guidance
+for both `read` and `show`. Give every row a distinct key and retain its purpose and required flag.
+Using the same selector in two rows preserves two outcomes and can share one passage. Use full
+heading title paths and include the parent section or a separate qualification when the question
+requires it. Reading only a child section does not include the parent's introductory text.
+
+Check the actual process exit, stream versions and framing, and the single acquired result.
+Reject interrupted or incompatible streams for evidence reuse. Read examination, matching,
+acquisition, content and delivery coverage independently of requirement status. A complete
+result can report a failed or unknown mandatory requirement. Use its diagnostics and bounded
+explanation to locate the gap and stop dependent action. Preserve optional gaps
+and other acquired passages. Check the request outcomes, inclusions and their purposes before
+handing off actual passage text with its source, section and revision. Reuse exact acquired text
+when it meets the task's coverage. Open more source text only when additional qualifications or
+evidence matter.
+
+Retain the complete structured stream and check its
+matching, content, and operation delivery coverage before rendering. Use
+`okf render --from @result.ndjson --format agent` to prepare a handoff. Check the original
+observation time and requirement outcomes alongside delivery of the new representation.
+Render success reports artifact production. The shared protocol explains how to supply
+applicable guidance and verify actual delivery to a fresh recipient.

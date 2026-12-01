@@ -231,15 +231,24 @@ fn scope_context(
 }
 fn scope_roots(root: &Path, request: &ScopeRequest) -> Result<Vec<PathBuf>> {
     let (context, ids) = scope_context(root, request)?;
+    Ok(resolved_scope_roots(&context, &ids))
+}
+fn resolved_scope_roots(context: &crate::bundle::context::Context, ids: &[String]) -> Vec<PathBuf> {
     let catalog = context.catalog.as_ref().unwrap();
-    Ok(ids
-        .iter()
+    ids.iter()
         .filter(|id| Some(id.as_str()) != context.primary.id.as_deref())
         .map(|id| catalog.entries[id].root.clone())
-        .collect())
+        .collect()
 }
 fn capture_scope(root: &Path, request: &ScopeRequest) -> Result<ScopeCapture> {
     let (context, ids) = scope_context(root, request)?;
+    capture_resolved_scope(context, ids, request)
+}
+fn capture_resolved_scope(
+    context: crate::bundle::context::Context,
+    ids: Vec<String>,
+    request: &ScopeRequest,
+) -> Result<ScopeCapture> {
     let catalog = context.catalog.as_ref().unwrap();
     // Catalog bytes plus resolved entries cover registration and override changes.
     // Effective settings below cover external sidecar contents and configuration.
@@ -1164,29 +1173,29 @@ pub fn digest_read_only_scoped_with_evidence(
     scope_bundle: &[String],
     catalog_scope: bool,
 ) -> Result<(String, Vec<String>)> {
-    let _guard = transaction::writer_lock(root)?;
-    let interpretation = serde_json::to_string(&crate::bundle::settings::load_for(root)?.0)
-        .map_err(|e| OkfError::Internal(e.to_string()))?;
+    crate::bundle::selection::check_active_read(root)?;
+    let _primary = transaction::reader_locks(&[root.to_path_buf()])?;
+    crate::bundle::selection::check_active_read(root)?;
     let request = (!scope_bundle.is_empty() || catalog_scope).then(|| ScopeRequest {
         bundles: scope_bundle.to_vec(),
         catalog_scope,
     });
-    let roots = request
-        .as_ref()
-        .map(|r| scope_roots(root, r))
-        .transpose()?
-        .unwrap_or_default();
-    let _readers = transaction::reader_locks(&roots)
-        .map_err(|e| incomplete(format!("cannot lock scoped examination: {e}")))?;
-    let scope = request
-        .as_ref()
-        .map(|r| capture_scope(root, r))
-        .transpose()?;
-    if scope.as_ref().is_some_and(|s| s.roots != roots) {
-        return Err(conflict(
-            "scope mapping changed while acquiring read barriers; retry",
-        ));
-    }
+    let _readers;
+    let scope = if let Some(request) = &request {
+        let roots = scope_roots(root, request)?;
+        _readers = digest_scope_locks(&roots)?;
+        let (context, ids) = scope_context(root, request)?;
+        if resolved_scope_roots(&context, &ids) != roots {
+            return Err(conflict(
+                "scope mapping changed while acquiring read barriers; retry",
+            ));
+        }
+        Some(capture_resolved_scope(context, ids, request)?)
+    } else {
+        None
+    };
+    let interpretation = serde_json::to_string(&crate::bundle::settings::load_for(root)?.0)
+        .map_err(|e| OkfError::Internal(e.to_string()))?;
     let baseline = digest(
         &snapshot(root)?,
         &scoped_interpretation(
@@ -1202,4 +1211,17 @@ pub fn digest_read_only_scoped_with_evidence(
         })
         .unwrap_or_default();
     Ok((baseline, examined))
+}
+
+/// Guard secondary digest reads, including guidance that a CLI may load before capture.
+/// A non-contention failure to examine a requested secondary retains its gate classification.
+#[must_use = "the locks are released when the guards are dropped"]
+pub fn digest_scope_locks(roots: &[PathBuf]) -> Result<Vec<transaction::ReaderGuard>> {
+    transaction::reader_locks(roots).map_err(|error| {
+        if error.reason() == Some(crate::error::FailureReason::LockBusy) {
+            error
+        } else {
+            incomplete(format!("cannot lock scoped examination: {error}"))
+        }
+    })
 }

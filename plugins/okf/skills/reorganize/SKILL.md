@@ -87,3 +87,13 @@ Inspect relationship occurrence paths and all requested-scope backlinks before m
 would leave another bundle's ordinary path stale, repair the
 reviewed references explicitly and inspect the combined diff. Do not imply that a single-bundle
 move repaired unexamined consumers. Index-coverage lint is read-only; preserve curated index prose.
+
+If paths or headings change, include saved-query section consumers alongside concept links,
+source resources, and declared reference occurrences in the move inventory. Inspect explicit
+section selectors and selectors obtained from references in the moved material. Use `okf affected <bundle> --changed <concept-id> --heading-consumers --json`. Supply known
+query anchors with `--consumer-start <concept>`. Inspect affected definitions directly when a
+query needs bindings or a baseline. Review unchecked consumers where scope, dynamic selection,
+or unavailable bundles prevent a complete inventory.
+Reevaluate affected queries with their recorded inputs and scope after the move. Preserve
+attribution and revision evidence. A successful move or reevaluation does not refresh source
+fingerprints or establish verification.

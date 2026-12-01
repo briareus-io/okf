@@ -26,12 +26,13 @@ registration does not authorize traversal or prove publisher identity. Bare cata
 remote bundles or accept different snapshots through a location override. Explicit catalog sync
 and reviewed update operations manage Git dependencies; see [remote dependencies](../guides/remote-dependencies.md).
 
+Run `okf catalog` from a workspace with a catalog. Each row shows a bundle ID,
+its effective location, and its availability. For example, if the row starts with
+`okf.docs` and ends with `available`, inspect that registration's resolved root
+with `okf bundle select --bundle-id okf.docs`. See [okf bundle select](./bundle-select.md).
+
 ## Arguments
 
 _No arguments._
 
-Global `--json` requests NDJSON.
-
-Output stream: `bundle-registration,effective-settings`.
-
-Supported global options: `--catalog`, `--json`.
+[Global options and command support](../reference/cli-contracts.md#options-for-catalog)

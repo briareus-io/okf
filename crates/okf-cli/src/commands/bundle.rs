@@ -34,6 +34,44 @@ pub fn read_selection(raw: &str) -> Result<okf_core::bundle::selection::Selectio
     okf_core::bundle::selection::SelectionReceipt::parse(text.trim())
 }
 
+pub(super) fn checked_selection(
+    raw: &str,
+    catalog: Option<&str>,
+    path: Option<&str>,
+    id: Option<&str>,
+) -> Result<okf_core::bundle::selection::SelectionReceipt> {
+    let receipt = read_selection(raw)?;
+    receipt.check_explicit_catalog(catalog.map(std::ffi::OsStr::new))?;
+    let selected = receipt.check()?;
+    if let Some(catalog) = catalog {
+        let supplied = std::fs::canonicalize(catalog)?;
+        let matches = selected
+            .catalog
+            .as_ref()
+            .and_then(|catalog| std::fs::canonicalize(&catalog.path).ok())
+            .is_some_and(|path| path == supplied);
+        if !matches {
+            return Err(OkfError::usage("--catalog conflicts with --selection"));
+        }
+    }
+    if path.is_some() && id.is_some() {
+        return Err(OkfError::usage(
+            "bundle path and --bundle-id are conflicting selectors",
+        ));
+    }
+    if let Some(path) = path
+        && std::fs::canonicalize(path)? != receipt.root
+    {
+        return Err(OkfError::usage("bundle path conflicts with --selection"));
+    }
+    if let Some(id) = id
+        && selected.primary.id.as_deref() != Some(id)
+    {
+        return Err(OkfError::usage("--bundle-id conflicts with --selection"));
+    }
+    Ok(receipt)
+}
+
 pub fn select(args: &crate::cli::BundleArgs, id: Option<&str>, json_output: bool) -> Result<i32> {
     let receipt = okf_core::bundle::selection::SelectionReceipt::issue(args.bundle.as_deref(), id)?;
     let token = receipt.encode()?;
@@ -51,7 +89,7 @@ pub fn select(args: &crate::cli::BundleArgs, id: Option<&str>, json_output: bool
     Ok(0)
 }
 
-fn read_token(raw: &str) -> Result<ContextReceipt> {
+pub(super) fn read_token(raw: &str) -> Result<ContextReceipt> {
     let text = if let Some(path) = raw.strip_prefix('@') {
         let mut text = String::new();
         std::fs::File::open(path)?
@@ -129,28 +167,9 @@ pub fn check_execution_context(cli: &mut crate::cli::Cli) -> Result<()> {
 }
 
 pub fn command_names() -> Vec<String> {
-    fn collect(cmd: &clap::Command, prefix: &str, out: &mut Vec<String>) {
-        let name = if prefix.is_empty() {
-            cmd.get_name().to_owned()
-        } else {
-            format!("{prefix} {}", cmd.get_name())
-        };
-        if cmd.has_subcommands() {
-            for child in cmd.get_subcommands() {
-                collect(child, &name, out);
-            }
-        } else {
-            out.push(name);
-        }
-    }
-    let tree = crate::cli::command_tree();
-    let mut out = Vec::new();
-    for child in tree.get_subcommands() {
-        collect(child, "", &mut out);
-    }
-    out.push("catalog".into());
-    out
+    okf_core::operation::names()
 }
+
 pub fn json_input(raw: &str) -> Result<Value> {
     let text = if let Some(path) = raw.strip_prefix('@') {
         std::fs::read_to_string(path)?
@@ -1039,38 +1058,51 @@ pub fn incidental(
     json_output: bool,
     requested: Option<&str>,
 ) -> Result<()> {
+    let commands = command_names();
     let Some(loaded) = manifest::load(root)? else {
         return Ok(());
     };
+    let display = &loaded.manifest.guidance.display;
     let mode = requested.unwrap_or(if json_output {
-        &loaded.manifest.guidance.display.json
+        &display.json
     } else {
-        &loaded.manifest.guidance.display.text
+        &display.text
     });
-    manifest::validate_commands(&loaded.manifest, &command_names())?;
+    manifest::validate_commands(&loaded.manifest, &commands)?;
     if mode == "off" {
         return Ok(());
     }
-    let context = manifest::context(
-        root,
-        manifest::ContextRequest {
-            operations: vec![command.into()],
-            inspection: okf_core::bundle::snapshot_context::is_inspection_active(),
-            ..Default::default()
-        },
-        &command_names(),
-    )?;
-    for mut record in context
+    let request = manifest::ContextRequest {
+        operations: vec![command.into()],
+        inspection: okf_core::bundle::snapshot_context::is_inspection_active(),
+        ..Default::default()
+    };
+    let context = manifest::context(root, request, &commands)?;
+    print_incidental(context, mode, json_output, false)
+}
+
+pub(super) fn print_incidental(
+    context: manifest::BundleContext,
+    mode: &str,
+    json_output: bool,
+    share_files: bool,
+) -> Result<()> {
+    let operation_args = context
+        .selection
+        .operations
+        .iter()
+        .map(|operation| format!("--operation {}", shell_word(operation)))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let root = context.root.as_path();
+    let mut records = context
         .records
         .into_iter()
         .filter(|r| r["kind"] == "guidance" && r["matches_selection"] == true)
-    {
+        .collect::<Vec<_>>();
+    for record in &mut records {
         record["context_digest"] = json!(context.context_digest);
-        annotate_origin(
-            &mut record,
-            root,
-            context.effective_settings.bundle.as_deref(),
-        );
+        annotate_origin(record, root, context.effective_settings.bundle.as_deref());
         if mode == "summary" {
             if let Some(object) = record.as_object_mut() {
                 object.remove("instructions");
@@ -1078,6 +1110,11 @@ pub fn incidental(
             record["content"] = json!("summary");
             record["omission_reason"] = json!("display-summary");
         }
+    }
+    if json_output && share_files {
+        share_instruction_files(&mut records);
+    }
+    for record in records {
         if json_output {
             output::print_line(&record)?;
         } else {
@@ -1099,12 +1136,43 @@ pub fn incidental(
                 }
             } else {
                 eprintln!(
-                    "  Read: okf bundle context '{}' --operation '{}'",
-                    root.display(),
-                    command
+                    "  Read: okf bundle context {} {operation_args}",
+                    shell_word(&root.to_string_lossy())
                 );
             }
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod operation_tests {
+    use super::command_names;
+
+    #[test]
+    fn operation_vocabulary_matches_clap_tree() {
+        fn collect(command: &clap::Command, prefix: &str, operations: &mut Vec<String>) {
+            let name = if prefix.is_empty() {
+                command.get_name().to_owned()
+            } else {
+                format!("{prefix} {}", command.get_name())
+            };
+            if !command.has_subcommands() || name == "catalog" {
+                operations.push(name.clone());
+            }
+            for child in command.get_subcommands() {
+                collect(child, &name, operations);
+            }
+        }
+
+        let tree = crate::cli::command_tree();
+        let mut expected = Vec::new();
+        for command in tree.get_subcommands() {
+            collect(command, "", &mut expected);
+        }
+        let mut actual = command_names();
+        expected.sort();
+        actual.sort();
+        assert_eq!(actual, expected);
+    }
 }

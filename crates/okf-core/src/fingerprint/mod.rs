@@ -2,7 +2,7 @@
 //!
 //! [`Engine`] wires the effect ports (fs / git / net) and a base directory, and computes the
 //! *current* fingerprint for a source using the rules in [`canonicalize`]. Compare
-//! it against a source's recorded [`Fingerprint`] to detect drift (the `stale` wave).
+//! it against a source's recorded [`Fingerprint`] in [`crate::check::stale`].
 pub mod canonicalize;
 pub mod git;
 pub mod text;
@@ -365,7 +365,7 @@ fn split_fragment(resource: &str) -> (&str, Option<&str>) {
 }
 
 /// Parse a line-range fragment like `L40-88`, `L40-L88`, or `L40` (single line).
-fn parse_line_range(fragment: &str) -> Result<(usize, usize)> {
+pub(crate) fn parse_line_range(fragment: &str) -> Result<(usize, usize)> {
     let parse_num = |s: &str| -> Result<usize> {
         s.trim()
             .trim_start_matches(['L', 'l'])

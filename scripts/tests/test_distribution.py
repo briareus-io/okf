@@ -43,9 +43,11 @@ class DistributionTests(unittest.TestCase):
                               env=self.env, capture_output=True, text=True)
 
     def test_compatibility_boundaries(self):
-        for version, accepted in [('0.5.2', False), ('0.6.0', False), ('0.6.1', False), ('0.6.2', False), ('0.6.3', False), ('0.6.4', False), ('0.6.5', False), ('0.6.6', False), ('0.6.7', False), ('0.6.8', True), ('0.6.9', True), ('0.6.10', True), ('0.6.11', True), ('0.6.12', True),
-                                  ('0.7.0', False), ('0.7.10', False), ('0.8.0', False), ('1.0.0', False),
-                                  ('0.6.9-beta.1', False), ('garbage', False)]:
+        for version, accepted in [
+            ('0.6.8', False), ('0.6.12', False), ('0.7.0', True),
+            ('0.7.10', True), ('0.8.0', False), ('1.0.0', False),
+            ('0.7.0-beta.1', False), ('garbage', False),
+        ]:
             with self.subTest(version=version):
                 self.assertEqual(self.check(version).returncode == 0, accepted)
 
@@ -105,6 +107,13 @@ cp "$FIXTURES/${url##*/}" "$output"
         self.assertIn('CLI/plugin 0.6', result.stderr)
         self.assertIn('migrations/0.6.0.md', result.stderr)
         self.assertIn('0.6.0', binary.read_text())
+
+    def test_compiler_release_notice_precedes_install(self):
+        result, binary = self.installer(version='0.7.0')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('BREAKING CHANGE', result.stderr)
+        self.assertIn('migrations/0.7.0.md', result.stderr)
+        self.assertIn('0.7.0', binary.read_text())
 
     def test_checksum_failure_preserves_existing(self):
         result, binary = self.installer(corrupt=True)

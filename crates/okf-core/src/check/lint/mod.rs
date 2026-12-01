@@ -117,8 +117,7 @@ pub fn meets_threshold(findings: &[Finding], fail_on: FailOn) -> bool {
     }
 }
 
-/// Per-rule severities, overridable from a config file (parsing that file is out of scope —
-/// this is just the struct + defaults). A rule fires with the severity carried here.
+/// Effective per-rule severities. Each enabled rule emits findings at its configured severity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LintConfig {
     pub broken_link: Option<Severity>,

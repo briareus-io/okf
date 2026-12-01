@@ -3,7 +3,7 @@ type: Reference
 audience: contributor
 title: Remote bundles and locked catalog dependencies
 description: >-
-  Design of Git dependency acquisition, accepted revisions, logical references, scoped
+  Git dependency acquisition, accepted revisions, logical references, scoped
   impact review, and managed read-only access.
 ---
 # Remote bundles and locked catalog dependencies
@@ -13,10 +13,9 @@ encoding checkout locations into authored references. The catalog declares depen
 records accepted commits; local immutable snapshots supply their bytes. Acquisition and acceptance
 are explicit operations. Ordinary knowledge reads remain offline.
 
-This design extends [local catalogs](multi-bundle-capability.md) and shares configuration ownership
-with [bundle manifests](bundle-manifest.md). It addresses the acquisition and reproducibility needs
-in [issue 7](https://github.com/briareus-io/okf/issues/7). The operational guide is
-[Consume remote bundles](../../guides/remote-dependencies.md).
+For the catalog’s local identity and resolution rules, see [local catalogs](multi-bundle-capability.md).
+The consumer catalog owns acceptance policy and the [bundle manifest](bundle-manifest.md) owns
+upstream guidance. For the setup and update procedure see [Consume remote bundles](../../guides/remote-dependencies.md).
 
 ## Ownership and invariants
 
@@ -40,8 +39,8 @@ Accepting a dependency revision does not verify concepts or reconcile per-source
 
 ## Registration and lock schemas
 
-Catalog version 2 combines defaults and Git registrations with the manifest design. Version-1
-directory catalogs remain supported. Catalog, lock, manifest, and CLI versions have separate
+Catalog version 2 supports a default bundle and Git registrations. Version 1 supports
+directory registrations. Catalog, lock, manifest, and CLI versions have separate
 compatibility meanings.
 
 ```yaml
@@ -69,9 +68,7 @@ supported acquisition transports; local authored dependencies use directory regi
 inputs are passed as arguments, not shell interpolation. Credentials do not belong in catalog
 URLs, locks, plans, or reports.
 
-Git registrations are read-only. The first release does not support publishing upstream or accepting
-multiple revisions of the same repository in one catalog. Members of a repository group must agree
-on update intent and accepted revision.
+Git registrations are read-only. Publish upstream changes in the source repository. Within a catalog, all members of a repository group share one update intent and accepted revision.
 
 Compatibility policy uses explicit accepted-version sets. Omitted sets permit versions supported by
 the running CLI. A missing manifest is allowed unless required. An undeclared spec version is
@@ -188,7 +185,7 @@ Process locks and compare-and-swap checks prevent concurrent publication from ov
 accepted state. Lock inodes remain stable and OS-held locks are released on process exit, avoiding
 manual stale-lock-file removal. Cache recovery is explicit (`catalog sync --rebuild`), quarantines
 corrupt content for inspection, and does not overwrite an owner's checkout. Cleanup must respect
-other worktrees and active readers; automatic garbage collection is outside the first release.
+other worktrees and active readers. Cache cleanup is manual.
 
 ## Cache and local overrides
 
@@ -248,10 +245,9 @@ out-of-scope/missing/mismatch outcomes. The URI does not authorize acquisition o
 examination.
 
 CLI targets such as `acme.products:/products/widget` remain a separate selection notation.
-Ordinary relative paths and HTTPS URLs retain meaning and are not heuristically rewritten into
-cache references. Logical URIs are location-independent within a compatible catalog, but ordinary
-Markdown readers may not navigate them. General export to ordinary links is a separate capability;
-known target layouts can be handled explicitly without claiming unsupported equivalence.
+Ordinary relative paths and HTTPS URLs keep their usual meaning. A logical URI remains stable
+across checkout locations within a compatible catalog. Readers opening the Markdown without a
+catalog resolver need a destination they can follow directly.
 
 A logical URI follows the selected lock; it is not independently pinned. A provenance source may
 also declare `bundle_ref` with the same ID/path and a required snapshot. Disagreement remains a
@@ -294,8 +290,8 @@ context. Historical instructions are inspected content, not automatically active
 
 ## CI and verification boundaries
 
-CI supplies read-only Git credentials, commits declarations and lock, explicitly syncs accepted
-objects, then runs offline sync check and scoped validation/lint. Noninteractive execution does not
+For CI, commit the declarations and lock together. Give the job read-only Git credentials to sync
+accepted objects, then run an offline sync check and scoped validation and lint. Noninteractive execution does not
 wait for credential prompts. An inaccessible private object may be indistinguishable from a missing
 one; diagnostics must not claim certainty the server does not provide.
 
@@ -303,7 +299,3 @@ one; diagnostics must not claim certainty the server does not provide.
 cannot prove remote reachability or credential validity. Core document validation, manifest
 validation, dependency availability, and advisory lint remain distinct checks. NDJSON envelopes
 and completeness evidence are retained across lifecycle and inspection commands.
-
-Multiple accepted revisions per repository, writable remote registrations, upstream publication,
-LFS/submodule hydration, signature-based publisher trust, automatic garbage collection, development
-mode for mismatched overrides, generic link export, and managed OS execution isolation are deferred.

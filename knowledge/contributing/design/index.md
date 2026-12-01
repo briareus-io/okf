@@ -9,3 +9,4 @@ start with the [task guides](../../guides/index.md). See also the
 - [Bundle manifest and guidance](bundle-manifest.md) — Portable settings, agent guidance, and catalog configuration.
 - [Remote bundles and locked catalog dependencies](remote-bundles.md) — Git acquisition, logical references, reviewed updates, and managed read-only access.
 - [Local authoring feedback](local-feedback.md) — Consent, aggregate observation, storage locking, and export confirmation.
+- [Context compiler design](context-compiler.md) — Read consistency, per-origin obligations, and retained evidence.

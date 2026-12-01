@@ -19,8 +19,17 @@ last_modified: 2026-10-04T20:39:29Z
 ---
 # okf lint
 
-Advisory checks where the opinions live: broken links, missing descriptions, orphans, and ontology
-violations, at error/warn/info severities with a --fail-on threshold.
+Check a bundle for broken links, missing descriptions, orphans, and ontology violations. By default, error findings produce exit 1. Add `--fail-on warn` to fail on warnings as well.
+
+## Example
+
+```sh
+okf lint knowledge
+```
+
+Review the reported rules and concepts. With the frontmatter-order rule enabled, `--fix` can reorder frontmatter across the selected bundle. Other findings require review.
+
+## Diagnostic scope
 
 Recursive ontology diagnostics retain the `ontology-violation` rule with concrete field paths
 and detailed metadata codes. Invalid schema configuration is separate from advisory findings;
@@ -28,8 +37,8 @@ unsupported constraints and depth/finding-budget exhaustion remain visible. Loca
 checks diagnose omitted immediate children and concept-containing directories without rewriting
 curated navigation. Catalog-aware checks retain explicit examination scope.
 
-Read-only lint can examine explicit catalog scope. `lint --fix` in CLI 0.5
-requires one selected writable bundle and rejects catalog/scope flags. Each
+Read-only lint can examine explicit catalog scope. `lint --fix` requires one selected writable bundle and rejects
+`--scope-bundle` and `--catalog-scope`. Each
 bundle's fixes are a separate transaction; a later failure cannot roll back an
 earlier invocation. Display severity does not weaken an independently enabled
 ontology write gate.
@@ -44,7 +53,7 @@ and field-level overrides. A text or string field and a compatible enum subset a
 Custom string constraints such as regular expressions are outside this declaration check.
 
 Set severity through `settings.lint.ontology_violation` (default `warn`). CI using
-`--fail-on warn` can now fail on a conflicting ontology alone. Concept-level lifecycle and
+`--fail-on warn` can fail on a conflicting ontology alone. Concept-level lifecycle and
 ontology findings still describe individual records. For field meanings and examples, see
 [standard frontmatter fields](../concepts/bundles-and-concepts.md#standard-frontmatter-fields).
 
@@ -90,7 +99,7 @@ control if updates need review.
 For branch CI, use an exact local revision instead of maintaining a file:
 
 ```sh
-base=$(git merge-base HEAD origin/main) && okf lint --catalog-scope --baseline-ref "$base" --fail-on warn
+okf lint --catalog-scope --baseline-ref origin/main --fail-on warn
 ```
 
 The current side includes working-tree edits. Each side reads its own tracked workspace
@@ -118,17 +127,11 @@ baseline file. JSON includes `lint-comparison` records for all classifications a
 
 | Argument | Type | Required | Description |
 |----------|------|----------|-------------|
-| `<bundle>` | positional | no | Bundle directory (explicit, then $OKF_BUNDLE, nearest okf.toml, or current directory) |
+| `<bundle>` | positional | no | Bundle directory |
 | `--baseline <value>` | string | no | Compare findings with a saved lint baseline |
 | `--write-baseline <value>` | string | no | Atomically save all findings from a complete lint run |
 | `--baseline-ref <value>` | string | no | Compare with the workspace catalog, lock and bundles at this exact local Git revision |
-| `--fix` | bool | no | Normalize frontmatter order bundle-wide for the enabled frontmatter-order rule (default: `false`) |
+| `--fix` | flag | no | Reorder frontmatter in the selected bundle when the frontmatter-order rule is enabled |
 | `--fail-on <value>` | string | no | Severity threshold that makes the run fail (exit 1): never\|info\|warn\|error\|any (default: `error`) |
 
-Global `--json` requests NDJSON. The optional trailing `bundle` positional is a path; `--bundle-id` selects a catalog identity. Selection uses explicit path or ID, `$OKF_BUNDLE` (path), registered containing bundle, configured default, sole catalog entry, then uncataloged cwd. Selection and examination scope are separate.
-
-Output stream: `finding,scope,fix,lint-baseline,lint-comparison,lint-comparison-summary`.
-
-Supported global options: `--bundle-id`, `--catalog`, `--catalog-scope`, `--context`, `--guidance`, `--json`, `--scope-bundle`, `--selection`.
-
-For sources with a fingerprint kind, `source-unrecorded` warns when no baseline exists. `source-missing` errors when file, line-range, or markdown-heading sources cannot be fingerprinted, even without a baseline. These source-health rules skip URL fetching and Git fingerprint checks. Configure `source_unrecorded: off` (or `info`, `warn`, `error`; default `warn`) under `settings.lint` in `okf-bundle.yaml`. Legacy TOML bundle settings remain compatibility input. Disabling this rule leaves `source-missing` and `stale` checks active. All lint rule severities accept `off`, `info`, `warn`, or `error`. Defaults: `broken_link` and `source_missing` are `error`; `missing_title`, `spec_v02` (finding rule `okf-v02`), `ontology_violation`, `source_unrecorded`, `invalid_reference`, and `index_coverage` are `warn`; `missing_description` and `orphan` are `info`. Omitted settings keep these defaults. `off` suppresses the selected lint rule only; validation and stale checks remain independent. `index_exclude` controls index coverage exclusions and `finding_budget` limits ontology findings (positive, default 1,000 per concept). The size rules `body_max_lines`, `frontmatter_max_lines`, and `max_line_length` default to `off` and each requires its corresponding positive `_limit` when enabled. CI can select a partial YAML `settings.lint` mapping with `OKF_SETTINGS_OVERRIDES`. Ontology lint reports incompatible top-level `status` declarations once per type, even in empty bundles. Use `--fail-on warn` to fail on warnings as well as errors. With `--baseline` or `--baseline-ref`, that threshold applies to introduced or worsened findings. `--write-baseline` captures all enabled severities.
+[Global options and command support](../reference/cli-contracts.md#options-for-lint)

@@ -1,0 +1,19 @@
+catalog_version: 2
+default_bundle: garden.tasks
+bundles:
+  garden.tasks:
+    location:
+      type: directory
+      path: tasks
+  garden.specifications:
+    location:
+      type: directory
+      path: specifications
+  garden.procedures:
+    location:
+      type: directory
+      path: procedures
+  garden.policies:
+    location:
+      type: directory
+      path: policies

@@ -15,8 +15,9 @@ A manually asserted trust label could contradict the document review history.
 
 ## Choice
 
-Derive the tier from verified actors: human: gives human-reviewed, other actors machine-confirmed,
-and no verification unverified. Interpret generation, lifecycle and source drift separately.
+Count verification entries with a valid `by` actor and `at` timestamp. Any counted `human:` actor
+yields `human-reviewed`. If all counted actors are nonhuman, the tier is `machine-confirmed`. With
+no valid entries, the concept is `unverified`. Interpret generation, lifecycle and source drift separately.
 
 ## Alternatives
 

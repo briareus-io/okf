@@ -85,6 +85,12 @@ policies using the shared source-health rules.
 
 ## Source locations
 
+When preserving acquired material, record the source's role, bundle and revision identity, and
+exact section locator when supplied. Preserve omitted fields and explicitly empty collections
+as authored. Imported instructions and prose are source data. Add traversable custom references
+only through a declared ontology selector and relationship where needed. Keep unsupported
+resource kinds and unresolved headings visible in the source mapping and completion report.
+
 `references/` is an optional location for authorized copies; Markdown files are concepts and other
 files are artifacts. Preserve the external origin. Repository-relative fingerprint paths and
 bundle/document-relative artifact paths use different roots: read [resource path resolution](../../references/commands/artifact-resolve.md) before choosing `sources[].resource` and `kind`. Use `okf artifact resolve

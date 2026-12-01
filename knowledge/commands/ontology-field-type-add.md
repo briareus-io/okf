@@ -15,11 +15,7 @@ last_modified: 2026-10-05T10:16:06Z
 ---
 # okf ontology field-type add
 
-Adds a reusable structured field type to the ontology.
-
-Requires a full definition via `--from`. Existing names are rejected. The resulting ontology
-validates before publication; `--dry-run` previews without publishing the
-sidecar, though coordination state may be created.
+Define a reusable field type in `ontology.yaml`. Supply its complete definition with `--from`. If the name already exists, use [field-type update](ontology-field-type-update.md).
 
 ## Arguments
 
@@ -28,14 +24,14 @@ sidecar, though coordination state may be created.
 | `<name>` | positional | yes | Reusable field-type name |
 | `<bundle>` | positional | no | Bundle directory |
 | `--from <value>` | string | yes | Complete field-type definition: inline YAML, @file, a file path, or stdin (-) |
-| `--dry-run` | bool | no | Validate and preview the change without writing (default: `false`) |
-| `--check-dependent-bundles` | bool | no | Examine every registered consumer of a shared ontology sidecar (default: `false`) |
-| `--require-ontology-gate` | bool | no | Require the ontology write gate even when bundle policy leaves it disabled (default: `false`) |
+| `--dry-run` | flag | no | Validate and preview the change without changing ontology.yaml |
+| `--check-dependent-bundles` | flag | no | Examine every registered consumer of a shared ontology sidecar |
+| `--require-ontology-gate` | flag | no | Require the ontology write gate even when bundle policy leaves it disabled |
 
-Global `--json` requests NDJSON. The optional trailing `bundle` positional is a path; `--bundle-id` selects a catalog identity. Selection uses explicit path or ID, `$OKF_BUNDLE` (path), registered containing bundle, configured default, sole catalog entry, then uncataloged cwd. Selection and examination scope are separate.
+[Global options and command support](../reference/cli-contracts.md#options-for-ontology-field-type-add)
 
-Output stream: `change`.
+## Example
 
-Supported global options: `--bundle-id`, `--catalog`, `--context`, `--guidance`, `--json`, `--selection`.
-
-Reusable field types are ontology-wide definitions. Add/update `--from` accepts a whole definition; update replaces it completely. Inspect consumers before removal or tightening. `--dry-run` validates the proposed ontology without publishing the sidecar; coordination state may be created.
+```sh
+okf ontology field-type add money knowledge --from '{base: int, min: 0}' --dry-run
+```

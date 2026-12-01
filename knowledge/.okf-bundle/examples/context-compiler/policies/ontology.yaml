@@ -1,0 +1,157 @@
+okf_ontology: '0.1'
+field_types:
+  Nonblank:
+    description: >-
+      A text value containing at least one non-whitespace character; used for locators, heading
+      titles, and inclusion reasons.
+    base: string
+    pattern: \S
+  Reading:
+    description: >-
+      One authored reading occurrence. Its target, optional full heading path, purpose, and required
+      flag belong together; repeated targets may have different purposes. Only a declared reference
+      selector makes target a graph edge.
+    base: object
+    fields:
+      target:
+        description: >-
+          Concept locator in the declaring bundle or a qualified okf:// bundle locator. A heading
+          fragment can identify a section; its target type is constrained by the referencing concept
+          rule.
+        type: Nonblank
+        required: true
+      section:
+        description: >-
+          Optional full heading-title path, ordered from the outermost heading to the selected
+          subsection. If a fragment is also present, both must identify the same section. Omission
+          allows the fragment or whole body to determine the read.
+        type: list
+        item: Nonblank
+        min: 1
+      purpose:
+        description: >-
+          Why this specific occurrence contributes context. Preserve it even when another occurrence
+          shares the same acquired passage.
+        type: Nonblank
+        required: true
+      required:
+        description: >-
+          Whether this reading must be acquired for its declared purpose. True creates a context
+          obligation; false retains missing material as an optional gap.
+        type: bool
+        required: true
+    additional_properties: false
+  ArtifactReference:
+    description: >-
+      A supporting non-concept resource. The kind distinguishes it from a concept reading;
+      retrieving a reference does not fetch or execute the resource.
+    base: object
+    fields:
+      kind:
+        description: >-
+          The literal artifact identifies supporting material rather than an OKF concept; it is not
+          an instruction to retrieve the resource.
+        type: enum
+        required: true
+        values:
+        - artifact
+      resource:
+        description: >-
+          URI of the supporting material. The fixture uses an intentionally unreachable external
+          example and must not fetch it during checks.
+        type: uri
+        required: true
+      required:
+        description: >-
+          Whether the consuming workflow requires this resource. False allows its unresolved locator
+          to remain an optional reference; it does not mean it was acquired.
+        type: bool
+        required: true
+      purpose:
+        description: >-
+          The reason the resource is mentioned, retained alongside its availability or
+          unsupported-expansion outcome.
+        type: Nonblank
+        required: true
+    additional_properties: false
+  PolicyTag:
+    description: >-
+      The fixture vocabulary for policy routing: role:technician selects maintenance guidance,
+      role:reviewer selects review guidance, and use:meter-replacement identifies the supported use
+      case.
+    base: enum
+    values:
+    - role:technician
+    - role:reviewer
+    - use:meter-replacement
+concepts:
+  Policy:
+    description: >-
+      A scoped guidance candidate selected through role/use-case tags and evaluated using its
+      declared applicability and effect. Its title and description identify it; matching tags alone
+      do not make the policy applicable.
+    requires:
+    - title
+    - description
+    fields:
+      tags:
+        description: >-
+          Declared PolicyTag values used for structural candidate routing. A matching role and
+          use-case tag selects a candidate, not an authority or an applicability verdict.
+        type: list
+        item: PolicyTag
+      applicability:
+        description: >-
+          Declared state: applies means the stated scope is known to match; excluded means it is
+          known not to match; unknown means the fixture lacks evidence. Queries must map these
+          values explicitly when they need three-valued decisions.
+        type: enum
+        required: true
+        values:
+        - applies
+        - unknown
+        - excluded
+      effect:
+        description: >-
+          The intended effect when applicable: obligation is mandatory governing material;
+          preference is optional advice. The query expresses which effects create requirements.
+        type: enum
+        required: true
+        values:
+        - obligation
+        - preference
+      governing:
+        description: >-
+          Ordered reading occurrences supplying the source instructions that govern this policy.
+          Each occurrence retains its own section, reason, and required flag.
+        type: list
+        item: Reading
+      artifacts:
+        description: >-
+          Supporting non-concept resources mentioned by the policy. These do not become concept
+          edges merely because resource values look like locators.
+        type: list
+        item: ArtifactReference
+    references:
+      governing_targets:
+        selector: governing[].target
+        target: garden.procedures:Procedure
+        cardinality: 0..n
+        description: >-
+          Each governing[].target is a declared reference to a Procedure in garden.procedures. Zero
+          or more targets are allowed structurally; the policy/query determines which are required.
+    relationships:
+      governing:
+        reference: governing_targets
+        kind: governs-with
+        inverse: incoming-governs-with
+        kinds: {}
+        attributes:
+          section: governing[].section
+          purpose: governing[].purpose
+          required: governing[].required
+        description: >-
+          The Policy governs-with its referenced Procedure. incoming-governs-with is the incoming
+          view. The section attribute identifies that occurrence's heading path, purpose explains
+          its relevance, and required records its acquisition obligation; the values stay correlated
+          with their own target.

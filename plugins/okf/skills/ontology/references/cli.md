@@ -3,6 +3,7 @@
 ## meta
 
 - [catalog](../../../references/commands/catalog.md)
+- [version](../../../references/commands/version.md)
 
 ## query
 

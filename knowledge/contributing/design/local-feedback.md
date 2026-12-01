@@ -26,9 +26,8 @@ effects are discoverable through the schema and [command reference](../../comman
 Installation and ordinary use create no feedback files by default. Only the explicit enable
 command asks for consent, on terminal input and terminal stderr. A person must type `enable`.
 The skill must never enable counting. A terminal is a consent interface and cannot authenticate
-a human against another process with equivalent access. Older CLIs can use the plugin's bundled
-template manually. Existing integrations can continue to use their original commands, stdout,
-stderr and exit codes.
+a human against another process with equivalent access. When the CLI lacks the draft command,
+the plugin can prepare the draft from its bundled template in the conversation.
 
 ## State ownership and retention
 

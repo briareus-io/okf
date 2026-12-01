@@ -8,8 +8,11 @@ pub mod bundle;
 pub mod catalog;
 pub mod changeset;
 pub mod check;
+pub(crate) mod compiler;
 pub mod filters;
 pub mod format;
+mod heading_check;
+mod heading_impact;
 mod lint_baseline;
 pub mod mutate;
 pub mod ontology;
@@ -21,9 +24,10 @@ pub mod schema;
 
 use crate::cli::{ArtifactCmd, Cli, Command, ComputationCmd, OntologyCmd};
 use okf_core::error::Result;
+use okf_core::query::engine::QueryContract;
 
 /// Dispatch a parsed CLI invocation to its command handler, returning an exit code.
-pub fn run(mut cli: Cli) -> Result<i32> {
+pub fn run(mut cli: Cli, expected_unversioned_definition: Option<&QueryContract>) -> Result<i32> {
     if let Command::Learn(command) = &cli.command {
         if cli.bundle_id.is_some()
             || cli.catalog.is_some()
@@ -42,7 +46,13 @@ pub fn run(mut cli: Cli) -> Result<i32> {
         }
         return crate::learn::run(command, cli.json);
     }
+    if let Command::Render(args) = &cli.command {
+        return compiler::render(&cli, args);
+    }
     let _command_registry = okf_core::bundle::manifest::command_registry(bundle::command_names());
+    if let Command::Read(args) = &cli.command {
+        return compiler::read(&cli, args);
+    }
     let command_name = crate::exit::command_name(&cli.command);
     if !cli.context.is_empty() && !crate::cli::supports_context(&command_name) {
         return Err(okf_core::error::OkfError::Usage(format!(
@@ -104,44 +114,13 @@ pub fn run(mut cli: Cli) -> Result<i32> {
         return bundle::select(args, cli.bundle_id.as_deref(), cli.json);
     }
     let _selection_guard = if let Some(raw) = &cli.selection {
-        let receipt = bundle::read_selection(raw)?;
-        receipt.check_explicit_environment()?;
-        let selected = receipt.check()?;
-        if let Some(catalog) = &cli.catalog {
-            let supplied = std::fs::canonicalize(catalog)?;
-            let matches = selected
-                .catalog
-                .as_ref()
-                .and_then(|c| std::fs::canonicalize(&c.path).ok())
-                .is_some_and(|path| path == supplied);
-            if !matches {
-                return Err(okf_core::error::OkfError::Usage(
-                    "--catalog conflicts with --selection".into(),
-                ));
-            }
-        }
         let explicit = catalog::bundle_slot(&mut cli.command).and_then(|slot| slot.clone());
-        if explicit.is_some() && cli.bundle_id.is_some() {
-            return Err(okf_core::error::OkfError::Usage(
-                "bundle path and --bundle-id are conflicting selectors".into(),
-            ));
-        }
-        if let Some(path) = explicit
-            && std::fs::canonicalize(path)? != receipt.root
-        {
-            return Err(okf_core::error::OkfError::Usage(
-                "bundle path conflicts with --selection".into(),
-            ));
-        }
-        if cli
-            .bundle_id
-            .as_ref()
-            .is_some_and(|id| Some(id) != selected.primary.id.as_ref())
-        {
-            return Err(okf_core::error::OkfError::Usage(
-                "--bundle-id conflicts with --selection".into(),
-            ));
-        }
+        let receipt = bundle::checked_selection(
+            raw,
+            cli.catalog.as_deref(),
+            explicit.as_deref(),
+            cli.bundle_id.as_deref(),
+        )?;
         if let Some(slot) = catalog::bundle_slot(&mut cli.command) {
             *slot = Some(receipt.root.to_string_lossy().into_owned());
         }
@@ -285,7 +264,7 @@ pub fn run(mut cli: Cli) -> Result<i32> {
     };
     let _read_guards = read_guard::acquire(&mut cli)?;
     bundle::check_execution_context(&mut cli)?;
-    if let Some(code) = catalog::prepare(&mut cli)? {
+    if let Some(code) = catalog::prepare(&mut cli, expected_unversioned_definition)? {
         return Ok(code);
     }
     let json = cli.json;
@@ -299,6 +278,8 @@ pub fn run(mut cli: Cli) -> Result<i32> {
         // QUERY
         Command::List(a) => query::run_list(a, json),
         Command::Query(_) => unreachable!("saved queries run with resolved bundle context"),
+        Command::Read(_) => unreachable!("handled by the compiler adapter"),
+        Command::Render(_) => unreachable!("handled before bundle selection"),
         Command::Search(a) => query::run_search(a, json),
         Command::Show(a) => query::run_show(a, json),
         Command::Browse(a) => query::run_browse(a, json),
@@ -350,6 +331,6 @@ pub fn run(mut cli: Cli) -> Result<i32> {
     }
 }
 
-fn output_snapshot_evidence<T: serde::Serialize>(value: &T) -> Result<()> {
+fn output_snapshot_evidence<T: serde::Serialize + ?Sized>(value: &T) -> Result<()> {
     crate::output::print_line(&serde_json::json!({"kind":"snapshot-context","evidence":value}))
 }

@@ -12,21 +12,12 @@ sources:
 ---
 # okf ontology field-type list
 
-List authored reusable field types and their effective definitions.
-
-See the [complete CLI reference](index.md) for operation schemas and guarantees.
+List each reusable field type with the type it extends or its base type. Use `--json` for each authored definition and its effective constraints, or [field-type show](ontology-field-type-show.md) to inspect one type.
 
 ## Arguments
 
 | Argument | Type | Required | Description |
 |----------|------|----------|-------------|
-| `<bundle>` | positional | no | Bundle directory (explicit, then $OKF_BUNDLE, nearest okf.toml, or current directory) |
+| `<bundle>` | positional | no | Bundle directory |
 
-Global `--json` requests NDJSON. The optional trailing `bundle` positional is a path; `--bundle-id` selects a catalog identity. Selection uses explicit path or ID, `$OKF_BUNDLE` (path), registered containing bundle, configured default, sole catalog entry, then uncataloged cwd. Selection and examination scope are separate.
-
-Output stream: `ontology_field_type`.
-
-Supported global options: `--bundle-id`, `--bundle-revision`, `--catalog`, `--context`, `--guidance`, `--json`, `--revision`, `--selection`, `--workspace-revision`.
-
-Inspect authored reusable definitions and resolved inherited constraints. JSON includes both
-definition and effective fields.
+[Global options and command support](../reference/cli-contracts.md#options-for-ontology-field-type-list)

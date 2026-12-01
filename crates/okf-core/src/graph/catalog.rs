@@ -1,5 +1,5 @@
 //! Scoped, qualified graph over explicitly selected locally available bundles.
-use crate::bundle::catalog::{CatalogEntry, absolute, normalize};
+use crate::bundle::catalog::{CatalogEntry, absolute, canonical_existing, normalize};
 use crate::bundle::context::Context;
 use crate::bundle::loader::{Bundle, load_bundle};
 use crate::error::{OkfError, Result};
@@ -369,7 +369,20 @@ fn entries(context: &Context) -> BTreeMap<String, CatalogEntry> {
     });
     entries
 }
-fn validate_scope_roots(
+
+/// Match references against a common path namespace while preserving selection evidence and
+/// availability. For an unavailable root, only its existing ancestor can be canonicalized.
+pub(crate) fn resolution_entries(
+    mut entries: BTreeMap<String, CatalogEntry>,
+) -> BTreeMap<String, CatalogEntry> {
+    for entry in entries.values_mut() {
+        if let Ok(root) = canonical_existing(&entry.root) {
+            entry.root = root;
+        }
+    }
+    entries
+}
+pub(crate) fn validate_scope_roots(
     entries: &BTreeMap<String, CatalogEntry>,
     requested: &BTreeSet<String>,
 ) -> Result<()> {
@@ -458,7 +471,7 @@ impl CatalogGraph {
         transitive: bool,
         depth: Option<usize>,
     ) -> Vec<Node> {
-        let entries = entries(context);
+        let entries = resolution_entries(entries(context));
         let seeds: BTreeSet<_> = changed
             .iter()
             .map(|raw| self.target(context, raw))
@@ -795,6 +808,7 @@ fn build_catalog_graph_impl(
         });
         bundles.insert(id.clone(), (bundle, version));
     }
+    let entries = resolution_entries(entries);
     for (id, (bundle, version)) in &bundles {
         let ontology = &ontologies[id];
         // Git-backed sources share the same worktree root. Cache failed discovery too:
@@ -814,7 +828,7 @@ fn build_catalog_graph_impl(
                     scope: &requested,
                     bundles: &bundles,
                 },
-                &bundle.root,
+                &entries[id].root,
                 &source,
                 concept,
                 ontology.as_ref(),
@@ -1143,12 +1157,15 @@ impl<'a> LocalOutgoing<'a> {
             .map(|p| crate::ontology::load::load_ontology(p))
             .transpose()?;
         let empty = Bundle {
-            root: primary.root.clone(),
+            root: primary
+                .root
+                .canonicalize()
+                .unwrap_or_else(|_| primary.root.clone()),
             concepts: Vec::new(),
         };
         Ok(Self {
             context,
-            entries: entries(context),
+            entries: resolution_entries(entries(context)),
             scope: BTreeSet::from([primary.id.clone()]),
             bundles: BTreeMap::from([(primary.id.clone(), (empty, primary.version.clone()))]),
             ontology,
@@ -1164,7 +1181,7 @@ impl<'a> LocalOutgoing<'a> {
                 scope: &self.scope,
                 bundles: &self.bundles,
             },
-            &self.context.primary.root,
+            &self.bundles.values().next().expect("primary bundle").0.root,
             node,
             concept,
             self.ontology.as_ref(),
@@ -1668,7 +1685,7 @@ pub fn resolve_reference(
     from: &str,
     resource: &str,
 ) -> Edge {
-    let entries = entries(context);
+    let entries = resolution_entries(entries(context));
     let requested = graph.scope.requested.iter().cloned().collect();
     let bundles = graph
         .scope

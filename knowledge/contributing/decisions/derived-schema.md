@@ -15,7 +15,7 @@ Independent command lists and argument tables drift as flags and output contract
 
 ## Choice
 
-Derive the command surface from the clap definition through okf schema. Generate command Arguments
+Expose clap arguments and shared operation metadata together through `okf schema`. Generate command Arguments
 sections, shared contract reference and focused skill references from that output. Keep curated
 behavior notes alongside the generator.
 

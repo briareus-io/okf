@@ -1,0 +1,32 @@
+query_version: 2
+from: concept
+source:
+  mode: selected
+  baseline: compare
+branches:
+  - id: task_consumers
+    from: $start
+    steps:
+      - backlinks:
+          rule:
+            - reading
+        source:
+          bundle: garden.tasks
+          concept: Task
+        target:
+          bundle: garden.procedures
+          concept: Procedure
+select:
+  - id: consumers
+    from: task_consumers
+    project:
+      - $id
+      - title
+    required: false
+requirements:
+  - id: all-consumers-declared
+    in: task_consumers
+    assert:
+      all:
+        - 'readings exists'
+    empty: pass

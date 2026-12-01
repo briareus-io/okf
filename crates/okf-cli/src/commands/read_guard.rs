@@ -24,6 +24,7 @@ pub fn guards_command(command: &Command) -> bool {
         | Command::Affected(_)
         | Command::Diff(_)
         | Command::Stats(_)
+        | Command::Changeset(crate::cli::ChangeSetCmd::Digest(_))
         | Command::Bundle(
             crate::cli::BundleCmd::Context(_)
             | crate::cli::BundleCmd::Validate(_)
@@ -53,7 +54,8 @@ pub fn acquire(cli: &mut Cli) -> Result<Vec<ReaderGuard>> {
     }
     let path = super::catalog::bundle_slot(&mut cli.command).and_then(|slot| slot.clone());
     let context = current_context(path.as_deref(), cli.bundle_id.as_deref())?;
-    let mut roots = vec![context.primary.root.clone()];
+    let primary = context.primary.root;
+    let mut roots = Vec::new();
     if cli.catalog_scope || !cli.scope_bundle.is_empty() {
         let catalog = context.catalog.as_ref().ok_or_else(|| {
             OkfError::Usage("explicit bundle scope requires a valid catalog".into())
@@ -75,6 +77,16 @@ pub fn acquire(cli: &mut Cli) -> Result<Vec<ReaderGuard>> {
             }
         }
     }
+    if matches!(
+        cli.command,
+        Command::Changeset(crate::cli::ChangeSetCmd::Digest(_))
+    ) {
+        let mut guards = reader_locks(std::slice::from_ref(&primary))?;
+        roots.retain(|root| root != &primary);
+        guards.extend(okf_core::mutate::changeset::digest_scope_locks(&roots)?);
+        return Ok(guards);
+    }
+    roots.push(primary);
     // Historical scope may mix materialized immutable roots with working trees.
     // reader_locks skips protected snapshots without skipping mutable members.
     roots.retain(|root| root.is_dir());

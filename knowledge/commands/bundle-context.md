@@ -18,40 +18,36 @@ See the [bundle customization guide](../guides/customize-a-bundle.md) and
 
 | Argument | Type | Required | Description |
 |----------|------|----------|-------------|
-| `<bundle>` | positional | no | — |
-| `--operation <value>` | list<string> | no | — |
-| `--rule <value>` | list<string> | no | Expand a guidance rule for inspection, including optional reference material (repeatable) |
-| `--workflow <value>` | list<string> | no | — |
-| `--all` | bool | no |  (default: `false`) |
-| `--format <value>` | string | no | Render concise guidance, workflow resources, outputs, and saved queries. Conflicts with --json, --settings-detail, and --check-token |
+| `<bundle>` | positional | no | Path to the bundle directory. Omit to use the selected bundle |
+| `--operation <value>` | repeatable text | no | Load the guidance applicable to this CLI operation, e.g. query. Repeat for a task that uses several operations |
+| `--rule <value>` | repeatable text | no | Expand a guidance rule for inspection, including optional reference material (repeatable) |
+| `--workflow <value>` | repeatable text | no | Load the named manifest workflow’s instructions, resources, and declared outputs for inspection |
+| `--all` | flag | no | Show every declared rule and workflow for inspection, including those outside a particular task |
+| `--format <value>` | string | no | Render concise guidance, workflow resources, outputs, and saved queries. Conflicts with --json, --settings-detail, and --check-token. Choices: `agent` |
 | `--settings-detail <value>` | string | no | Settings projection; full preserves the complete JSON contract, compact shows relevant values (default: `full`) |
-| `--stats` | bool | no | Show delivered instruction bytes per section and totals (not estimated tokens) (default: `false`) |
+| `--stats` | flag | no | Show delivered instruction bytes per section and totals (not estimated tokens) |
 | `--guidance-budget <value>` | int | no | Advisory byte budget for delivered mandatory instructions; never truncates instructions |
-| `--token` | bool | no | Issue a stateless context token after complete applicable instruction delivery (default: `false`) |
+| `--token` | flag | no | Issue a stateless context token after complete applicable instruction delivery |
 | `--check-token <value>` | string | no | Check a token without executing an operation; optional --operation checks coverage too |
 | `--inputs <value>` | string | no | JSON input object or @file; values remain typed data |
 | `--query <value>` | string | no | JSON query object or @file; resolve without executing the query |
 
-Global `--json` requests NDJSON. The optional trailing `bundle` positional is a path; `--bundle-id` selects a catalog identity. Selection uses explicit path or ID, `$OKF_BUNDLE` (path), registered containing bundle, configured default, sole catalog entry, then uncataloged cwd. Selection and examination scope are separate.
+[Global options and command support](../reference/cli-contracts.md#options-for-bundle-context)
 
-Output stream: `context-scope,bundle-context,guidance,workflow,effective-query,context-stats,context-token,context-check`.
+## Output
 
-Supported global options: `--bundle-id`, `--bundle-revision`, `--catalog`, `--catalog-scope`, `--guidance`, `--json`, `--revision`, `--scope-bundle`, `--selection`, `--workspace-revision`.
+Returns applicable instructions, workflow resources, and settings. In agent format a completed delivery ends with `Context: complete`.
 
-Batch known operations in the initial request to load global and mandatory scoped instructions
-together. Within each bundle, a shared instruction file is delivered once. Later records carry
-content=shared and instructions_ref identifying the earlier record by kind and id. Each record
-retains its own instruction_role. Reference-tier rules expand with --rule; --all and historical
-context are inspection only. --format agent delivers concise rules, workflow resources and declared
-outputs, labels inspected bodies, lists available rules and workflows, and reports scope completion.
-Agent and compact context include definitions from the selected workflows' uses_queries lists.
---operation query includes every saved query. For structured compact settings, replace --format
-agent with --settings-detail compact --json. Use full JSON for workflow input schemas, including
-enum choices. Run --check-token separately. --settings-detail compact explicitly projects settings;
-full JSON remains the default. --stats reports delivered instruction bytes. --token emits a
-stateless receipt after delivery; pass it with --context (or @file) on covered commands, or check
-with --check-token. A stale supplied token fails before execution; tokens are optional and are not
-authorization or concept-content guards. Context digest version 2 covers loaded instructions and
-selected workflow resources as well as settings, ontology and snapshot identity. Incidental guidance
-never replaces pre-action loading. Use bundle select to discover and bind a recovery root while a
-pending transaction prevents normal context reads.
+## Examples
+
+Read the instructions that apply when running a query. The last line confirms complete delivery.
+
+```sh
+okf bundle context knowledge --operation query --format agent
+```
+
+To inspect the effective settings as compact JSON, run the following command.
+
+```sh
+okf bundle context knowledge --settings-detail compact --json
+```

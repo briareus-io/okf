@@ -2,14 +2,9 @@
 type: Guide
 audience: user
 uses:
-- /commands/init
-- /commands/add
-- /commands/ontology-show
-- /commands/lint
 - /commands/links
 - /commands/backlinks
 - /commands/search
-- /commands/show
 explains:
 - /concepts/ontology-and-relationships
 title: Query structured records and their relationships
@@ -26,157 +21,16 @@ Which team must review an account, and when? In the example below, a procedure n
 policy it implements and the team that owes the review. Nested records keep each action,
 trigger, and deadline beside the reference they qualify.
 
-## Create a small policy bundle
+The Platform team owes a review within 24 hours of account creation. To see why, inspect the
+obligation on the onboarding procedure. Its bearer, action, and deadline belong to the same entry.
+Another team’s 24-hour deadline would not answer this question.
 
-Start in an empty working directory. Create a bundle called `product` and run each command
-from its parent directory.
-
-```sh
-okf init product
-```
-
-Add the policy the procedure implements.
-
-```sh
-okf add policies/access-control product --type Policy --title "Access control" --body "Review account access."
-```
-
-Add the team that owes the review.
-
-```sh
-okf add teams/platform product --type Team --title "Platform team" --body "Platform operations."
-```
-
-Save this ontology in the bundle root. The reference selectors identify target
-concepts. The relationship declarations pair each target with the kind and attributes authored
-in the **same list item**. The `evidence-file` property is plain text.
-
-**File: `product/ontology.yaml`**
-
-```yaml
-# ontology.yaml
-okf_ontology: "0.1"
-field_types:
-  RelationKind:
-    base: enum
-    values: [implements]
-  Relation:
-    base: object
-    fields:
-      kind: {type: RelationKind, required: true}
-      target: {type: string, required: true}
-      qualifier: {type: string}
-  ClosedRelation:
-    extends: Relation
-    additional_properties: false
-  Modality:
-    base: enum
-    values: [obliges, forbids, permits]
-  RelativeDeadline:
-    base: object
-    additional_properties: false
-    fields:
-      within: {type: int, required: true, min: 1}
-      unit: {type: enum, values: [hours], required: true}
-      from: {type: enum, values: [account-created], required: true}
-  Norm:
-    base: object
-    additional_properties: false
-    fields:
-      modality: {type: Modality, required: true}
-      bearer: {type: string, required: true}
-      action: {type: string, required: true}
-      trigger: {type: string, required: true}
-      discharge: {type: string, required: true}
-      deadline: {type: RelativeDeadline}
-concepts:
-  Policy: {}
-  Team: {}
-  Procedure:
-    fields:
-      relations: {type: list, item: ClosedRelation, min: 1}
-      norms: {type: list, item: Norm}
-      tags: {type: list, item: string, unique_items: true}
-      evidence-file: {type: string}
-    references:
-      policy-targets:
-        selector: "relations[].target"
-        target: Policy
-        cardinality: 0..n
-      obligation-bearers:
-        selector: "norms[].bearer"
-        target: Team
-        cardinality: 0..n
-    relationships:
-      policy-relations:
-        reference: policy-targets
-        kind_selector: "relations[].kind"
-        kinds:
-          implements: {inverse: implemented-by}
-        attributes:
-          qualifier: "relations[].qualifier"
-      obligations:
-        reference: obligation-bearers
-        kind_selector: "norms[].modality"
-        kinds:
-          obliges: {inverse: obligated-by}
-          forbids: {inverse: prohibited-by}
-          permits: {inverse: permitted-by}
-        attributes:
-          action: "norms[].action"
-          trigger: "norms[].trigger"
-          discharge: "norms[].discharge"
-          deadline: "norms[].deadline"
-```
-
-Create the `procedures` directory and save the onboarding document. It names both targets
-and gives each an authored role.
-
-**File: `product/procedures/onboarding.md`**
-
-```markdown
----
-type: Procedure
-title: Account onboarding
-stable-id: PROC-017
-description: Account creation and access review
-tags: [security, production]
-relations:
-  - kind: implements
-    target: /policies/access-control.md
-    qualifier: production
-norms:
-  - modality: obliges
-    bearer: /teams/platform.md
-    action: review-account-access
-    trigger: account-created
-    discharge: access-reviewed
-    deadline:
-      within: 24
-      unit: hours
-      from: account-created
-evidence-file: evidence/onboarding.csv
----
-Create the account and arrange its access review.
-```
-
-Check the effective nested types declared for `Procedure`.
-
-```sh
-okf ontology show Procedure product
-```
-
-The output includes the nested deadline fields and both relationship rules. Lint the
-actual values in the procedure.
-
-```sh
-okf lint product --json
-```
-
-For a schema error, correct the ontology. For a value finding, inspect the concrete field
-path in the concept. For example, setting `norms[0].deadline.within` to zero violates the
-declared minimum of one. The command may also report ordinary navigation findings for a
-fresh bundle. Changing a shared field type affects every type that uses it.
+Run the commands from the
+[ready-to-use policy example](../.okf-bundle/examples/query-structured-records/README.md). Its
+[procedure](../.okf-bundle/examples/query-structured-records/product/procedures/onboarding.md) shows
+the authored obligation; its
+[ontology](../.okf-bundle/examples/query-structured-records/product/ontology.yaml) identifies the
+fields that form each relationship.
 
 ## Read the policy and the obligation
 

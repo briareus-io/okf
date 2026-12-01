@@ -9,8 +9,8 @@ description: Understand the deterministic core, CLI adapter, effect ports and ag
 `okf-core` owns deterministic document, query, graph, validation and mutation behavior.
 `okf-cli` adapts arguments, configuration, output streams and exit codes. Agent skills provide
 judgment: choosing evidence, interpreting changes, authoring explanations and performing reviews.
-Filesystem, Git, clock and network effects cross explicit ports so core behavior can be tested
-with controlled implementations.
+Source-health checks use filesystem, Git, clock, and network ports so tests can supply controlled
+inputs. Publication and recovery exercise real filesystem locks and journals.
 
 The [module map](modules.md) locates implementation responsibilities. The
 [boundary decision](../decisions/architectural-boundaries.md) explains the separation;
@@ -22,5 +22,4 @@ changing OKF conformance. Source resolution, source drift and claim verification
 Mutations prepare changes before journaled publication; ordinary readers do not receive a
 multi-file atomic snapshot. See [command contracts](../../reference/command-contracts.md).
 
-Use the [accepted decisions](../decisions/index.md) and current implementation when changing
-these boundaries. Historical intent and architecture drafts are not part of this manual.
+Consult the [accepted decisions](../decisions/index.md) when a change crosses one of these boundaries.

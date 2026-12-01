@@ -1,0 +1,60 @@
+okf_ontology: '0.1'
+concepts:
+  Specification:
+    description: >-
+      A bounded change requirement that identifies affected design material and governing
+      constraints. The title and description summarize intent; relationships and review metadata
+      remain separate evidence.
+    requires:
+    - title
+    - description
+    references:
+      designs:
+        selector: designs[]
+        target: Design
+        cardinality: 0..n
+        description: >-
+          Every designs[] locator refers to a Design in this bundle. Zero or more targets are
+          allowed by the reference schema; query requirements can impose stronger task-specific
+          coverage.
+      obligations:
+        selector: obligations[]
+        target: Constraint
+        cardinality: 0..n
+        description: >-
+          Every obligations[] locator refers to a Constraint in this bundle. These targets supply
+          governing criteria rather than evidence that those criteria passed.
+    relationships:
+      design_change:
+        reference: designs
+        kind: changes
+        inverse: incoming-changes
+        kinds: {}
+        attributes: {}
+        description: >-
+          The Specification changes the referenced Design. incoming-changes shows specifications
+          affecting that design; the assertion describes intended scope, not an applied mutation.
+      obligation:
+        reference: obligations
+        kind: addresses
+        inverse: incoming-addresses
+        kinds: {}
+        attributes: {}
+        description: >-
+          The Specification addresses the referenced Constraint. incoming-addresses shows
+          specifications governed by that criterion; it does not attest that the criterion is met.
+  Design:
+    description: >-
+      An explanation of the proposed equipment arrangement, including scoped installation sections.
+      A readable title and description identify it; being linked from a specification does not prove
+      implementation or review.
+    requires:
+    - title
+    - description
+  Constraint:
+    description: >-
+      A governing condition used to evaluate the maintenance result. Its title and description
+      identify the obligation; including it in context does not prove compliance.
+    requires:
+    - title
+    - description

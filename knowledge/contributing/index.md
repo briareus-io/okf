@@ -5,6 +5,5 @@ Start with [development](development.md), then use [architecture](architecture/i
 - [Architecture](architecture/index.md)
 - [Decisions](decisions/index.md)
 - [Design](design/index.md)
-- [Validation](validation/index.md)
 - [Develop and document OKF](development.md) — Build the CLI, regenerate its references, and validate documentation changes.
-- [Maintaining releases](release-process.md) — Maintaining releases.
+- [Maintaining releases](release-process.md) — Prepare, validate, sign, and publish a release.

@@ -15,16 +15,12 @@ last_modified: 2026-10-04T20:39:29Z
 ---
 # okf ontology list
 
-Lists the concept types defined in the tool-local ontology.yaml with their descriptions.
+List the concept type names and descriptions from the selected bundle’s `ontology.yaml`. Use a name from the list with [ontology show](ontology-show.md) to inspect its fields and reference rules.
 
 ## Arguments
 
 | Argument | Type | Required | Description |
 |----------|------|----------|-------------|
-| `<bundle>` | positional | no | Bundle directory (explicit, then $OKF_BUNDLE, nearest okf.toml, or current directory) |
+| `<bundle>` | positional | no | Bundle directory |
 
-Global `--json` requests NDJSON. The optional trailing `bundle` positional is a path; `--bundle-id` selects a catalog identity. Selection uses explicit path or ID, `$OKF_BUNDLE` (path), registered containing bundle, configured default, sole catalog entry, then uncataloged cwd. Selection and examination scope are separate.
-
-Output stream: `ontology_type`.
-
-Supported global options: `--bundle-id`, `--bundle-revision`, `--catalog`, `--context`, `--guidance`, `--json`, `--revision`, `--selection`, `--workspace-revision`.
+[Global options and command support](../reference/cli-contracts.md#options-for-ontology-list)

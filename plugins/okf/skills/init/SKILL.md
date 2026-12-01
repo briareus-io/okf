@@ -106,6 +106,19 @@ procedures into named workflows or optional `tier: reference` rules. An `edit` c
 ownership, or relationships; do not remove all modeling rules from it to optimize prose corrections.
 Measure delivered instruction bytes with `bundle context --stats` before broadening rule mappings.
 
+For a bundle that will use compiled queries, check `okf version --json` for manifest v2 and
+named query v2 support across its readers. Describe the concept types, reusable types,
+references, and relationship rules that the query relies on. Author presets with explicit
+types, tags, and predicates. Use ontology-declared relationships for authored graph traversal.
+Write separate requirements for an explicitly declared collection, a qualifying match, and the
+acquisition of required text. Use optional selections for preferences and preserve their gaps.
+
+Select query-specific instructions on `query` and other applicable read operations. Reference
+saved queries by name in a workflow's `uses_queries`, then inspect the workflow with
+`okf bundle context <bundle> --workflow <id> --format agent`. Inspection exposes declarations
+without starting a workflow or running a query. Validate the manifest, then evaluate the query
+explicitly against a known start and a controlled missing case before relying on its requirements.
+
 ## Supporting material
 
 `references/` is optional: Markdown files there are concepts; other files are artifacts. Copy only

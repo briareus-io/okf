@@ -1,0 +1,17 @@
+request_version: 1
+reads:
+  - key: maintenance
+    bundle: garden.procedures
+    id: /operations
+    section: [Operations, Recovery]
+    purpose: Recover after the maintenance check.
+  - key: review
+    bundle: garden.procedures
+    id: /operations
+    section: [Operations, Recovery]
+    purpose: Review the recovery instruction independently.
+  - key: absent
+    bundle: garden.procedures
+    id: /operations
+    section: [Operations, Missing section]
+    required: true

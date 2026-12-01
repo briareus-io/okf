@@ -34,15 +34,6 @@ The workflow connects [doctor](../commands/doctor.md), [validate](../commands/va
 [links](../commands/links.md), [backlinks](../commands/backlinks.md),
 [graph](../commands/graph.md), and [docs](../commands/docs.md).
 
-Use [catalog](../commands/catalog.md) inspection to establish effective identity, local locations
-and interpretation settings. Additional bundle examination is explicit; report unavailable members
-and keep current candidates separate from requested snapshot evidence.
-
-Structured authoring follows the ontology skill's shared example. Use structured declaration
-YAML/file inputs and bulk apply for dependent schemas; use concept `--set-yaml`, object paths,
-or RFC 6902 patches for frontmatter. Review dry-run and actual diffs, preserve source lineage,
-and retain meaningful-change verification consequences. Model validation does not attest claims.
-
 ## Formatting is separate from repair
 
 Requested presentation cleanup uses [format](../commands/format.md). Preview with

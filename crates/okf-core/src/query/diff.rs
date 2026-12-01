@@ -2,7 +2,7 @@
 //!
 //! Compares the concept set at `rev` (enumerated with `git ls-tree`, read with `git show`)
 //! against the currently-loaded bundle, reporting which concept ids were added / removed /
-//! modified. No printing — the CLI wave renders [`DiffResult`].
+//! modified. The CLI renders [`DiffResult`].
 //!
 //! Subdirectory bundles are scoped to their worktree-relative prefix before blobs are read.
 use crate::bundle::loader::Bundle;

@@ -15,6 +15,27 @@ is correct or that the source is still available.
 For claim attribution, define the Markdown footnote and use its label as `sources[].id`.
 The check ignores footnote-like text in code and references without a definition.
 
+## Path bases and repository sources
+
+Suppose the repository is `/work/app`, the bundle is `/work/app/knowledge`, and the declaring
+concept is `notes/service.md`. The operation and the source kind determine where a path starts.
+
+| Where the path appears | Example | Resolved location |
+| --- | --- | --- |
+| Relative body link or source without a kind, declared in the concept | `spec.txt` | `/work/app/knowledge/notes/spec.txt` |
+| Argument to `artifact resolve` or `artifact show`, without `--from` | `references/spec.txt` | `/work/app/knowledge/references/spec.txt` |
+| Argument to either artifact command, with `--from notes/service` | `spec.txt` | `/work/app/knowledge/notes/spec.txt` |
+| Leading slash in an artifact argument or local Markdown link | `/references/spec.txt` | `/work/app/knowledge/references/spec.txt` |
+| Relative `file`, `line-range`, or `markdown-heading` source | `references/spec.txt` | `/work/app/knowledge/references/spec.txt` |
+| `git-path` or `git-commit` source | `src/service.rs` | `/work/app/src/service.rs` |
+
+A typed file source can also name an absolute filesystem path. Passing the same leading slash to
+an artifact command selects a path inside the bundle. For a bundle-relative file source, omit
+`--from` on both resolution and reading. For a Git source outside the bundle, inspect the file
+in the repository at the relevant revision. Artifact commands take a resource string and cannot
+infer the Git source kind from it. Cross-bundle reads require a registered target in the
+examination scope.
+
 ## Resolution and recorded observations
 
 The CLI adds optional `kind` and `fingerprint` extensions for change detection. Resource
@@ -22,9 +43,10 @@ namespaces are explicit:
 
 | Source kind | Resource interpretation |
 | --- | --- |
-| `git-path`, `git-commit` | Repository-relative Git material. |
+| `git-path`, `git-commit` | Repository-relative path. `git-path` identifies its file content by blob ID. `git-commit` identifies the last commit that touched the path. |
 | `file`, `line-range`, `markdown-heading` | Bundle-root-relative files or selected content. |
 | `bundle-resource` | An `okf://<bundle-id>/<path>` resolved through the selected catalog and scope. |
+| `url` | A remote URL. URL fingerprinting requires a caller that supplies the network port. The CLI supports explicit URL retrieval through `artifact show --fetch` in builds with the `url-sources` feature. |
 
 Do not interchange these namespaces or copy sources merely to make artifact resolution
 succeed. A `bundle-resource` fingerprint records content identity and available immutable
@@ -53,10 +75,9 @@ too; a URL alone does not preserve historical evidence.
 
 ## Reconcile source changes
 
-This bundle cites current repository files and keeps their source kinds for resolution and
-impact analysis. It does not store fingerprint baselines or links to old Git snapshots.
-Without a recorded baseline, a source cannot be classified as drifted; use known changes
-with `affected` and review the current source directly.
+If a source has no recorded baseline, the CLI has no earlier observation to compare with
+its current content. For a known change, use `affected` to locate the concepts that rely
+on the source and review their claims directly.
 
 [stale](../commands/stale.md) reports source drift and lifecycle expiry;
 [affected](../commands/affected.md) finds dependents of supplied changes.

@@ -1,5 +1,9 @@
 //! clap command tree, groups, global `--json`. `okf schema` is derived from this tree.
 use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum};
+pub use okf_core::operation::{
+    supports_bundle, supports_catalog, supports_context, supports_guidance, supports_revision,
+    supports_scope, supports_selection,
+};
 
 /// Open Knowledge Format harness — deterministic hands over markdown + YAML bundles.
 #[derive(Debug, Parser)]
@@ -57,16 +61,18 @@ pub enum Command {
     /// Inspect portable bundle configuration, guidance, and support resources.
     #[command(subcommand)]
     Bundle(BundleCmd),
-    /// Print the CLI version and the OKF spec version(s) it supports.
+    /// Print the CLI and OKF specification versions. JSON also lists supported formats and capabilities.
     Version,
 
     // ---- QUERY ----
-    /// List all concepts (search with no filter).
+    /// List concepts within the selected scope and scan budget.
     List(SearchArgs),
     /// Search concepts by type, tag, text, and/or frontmatter field.
     Search(SearchArgs),
-    /// Run a manifest-defined chain of read operations.
+    /// Run a saved read chain or a versioned context query.
     Query(SavedQueryArgs),
+    /// Acquire a keyed batch of explicitly requested concept passages and metadata.
+    Read(ExactReadArgs),
     /// Show one concept's content, heading outline, or selected line range.
     Show(ShowArgs),
     /// Show a directory's index.md, synthesizing it when absent.
@@ -142,6 +148,8 @@ pub enum Command {
     // ---- RENDER ----
     /// Generate documentation from a bundle.
     Docs(DocsArgs),
+    /// Render a saved context compiler result without accessing its source bundles.
+    Render(RenderQueryArgs),
 }
 
 #[derive(Debug, Subcommand)]
@@ -209,17 +217,22 @@ pub enum CatalogCmd {
 }
 #[derive(Debug, Args)]
 pub struct CatalogSyncArgs {
+    /// Check offline whether the accepted revisions are available locally, without fetching or rebuilding them.
     #[arg(long, conflicts_with = "rebuild")]
     pub check: bool,
+    /// Quarantine damaged cache entries and rematerialize the selected dependencies at their accepted revisions.
     #[arg(long, conflicts_with = "check")]
     pub rebuild: bool,
 }
 #[derive(Debug, Args)]
 pub struct CatalogUpdateArgs {
+    /// Write the proposed dependency revisions and impact report to a new plan file. The catalog lock stays unchanged. Omit to save the plan in the cache.
     #[arg(long, conflicts_with = "apply")]
     pub plan: Option<String>,
+    /// Read a reviewed plan file, recheck its inputs, and update the catalog lock to the exact revisions in the plan.
     #[arg(long, conflicts_with = "plan")]
     pub apply: Option<String>,
+    /// With --apply, accept the update even if some consumer impact could not be examined. Compatibility, integrity, and stale-plan checks still apply.
     #[arg(long, requires = "apply")]
     pub allow_incomplete_impact: bool,
 }
@@ -237,14 +250,18 @@ pub enum BundleCmd {
 }
 #[derive(Debug, Args)]
 pub struct BundleContextArgs {
+    /// Path to the bundle directory. Omit to use the selected bundle.
     pub bundle: Option<String>,
+    /// Load the guidance applicable to this CLI operation, e.g. query. Repeat for a task that uses several operations.
     #[arg(long)]
     pub operation: Vec<String>,
     /// Expand a guidance rule for inspection, including optional reference material (repeatable).
     #[arg(long)]
     pub rule: Vec<String>,
+    /// Load the named manifest workflow’s instructions, resources, and declared outputs for inspection.
     #[arg(long)]
     pub workflow: Vec<String>,
+    /// Show every declared rule and workflow for inspection, including those outside a particular task.
     #[arg(long, conflicts_with_all = ["operation", "workflow", "rule", "token", "check_token"])]
     pub all: bool,
     /// Render concise guidance, workflow resources, outputs, and saved queries. Conflicts with --json, --settings-detail, and --check-token.
@@ -281,15 +298,20 @@ pub enum BundleResourceCmd {
 }
 #[derive(Debug, Args)]
 pub struct BundleResourceShowArgs {
+    /// Bundle-relative path to okf-bundle.yaml or a file under .okf-bundle/.
     pub resource: String,
+    /// Path to the bundle directory. Omit to use the selected bundle.
     pub bundle: Option<String>,
+    /// Read at most this many bytes from the start of the file, before selecting lines. Larger resources are marked truncated.
     #[arg(long, default_value_t = 65536)]
     pub max_bytes: usize,
+    /// Show an inclusive, one-based line range from the text read, e.g. 3:7.
     #[arg(long)]
     pub lines: Option<String>,
 }
 #[derive(Debug, Args)]
 pub struct ValidateArgs {
+    /// Path to the bundle directory. Omit to use the selected bundle.
     pub bundle: Option<String>,
     /// Core preserves OKF v0.2 file boundaries; bundle excludes the support namespace.
     #[arg(long, default_value="core", value_parser=["core", "bundle"])]
@@ -297,37 +319,52 @@ pub struct ValidateArgs {
 }
 #[derive(Debug, Args, Clone, Default)]
 pub struct EdgeFilterArgs {
+    /// Match the relationship label authored on the source, e.g. uses. This label stays the same when following an edge backwards.
     #[arg(long)]
     pub kind: Vec<String>,
+    /// Match the inverse label declared in the ontology, e.g. used-by for an authored uses relationship.
     #[arg(long)]
     pub inverse_kind: Vec<String>,
+    /// Match the exact concept type at the other end of the edge: the target when following outgoing links, the source for incoming links.
     #[arg(long)]
     pub related_type: Vec<String>,
+    /// Match the name of the relationship rule in the source concept’s ontology.
     #[arg(long)]
     pub rule: Vec<String>,
+    /// Require a condition on attributes of the same relationship occurrence, e.g. 'required=true'. Repeat to require all conditions.
     #[arg(long)]
     pub edge_filter: Vec<String>,
+    /// Require a metadata condition on the concept at the other end, e.g. 'audience=user'. Repeat to require all conditions.
     #[arg(long)]
     pub related_filter: Vec<String>,
+    /// Load a named relationship-filter preset from the bundle manifest. Explicit filters replace the corresponding preset categories.
     #[arg(long)]
     pub preset: Option<String>,
+    /// Drop an inherited preset category: kind, inverse-kind, related-type, rule, edge, or related. Repeat for additional categories.
     #[arg(long, value_parser=["kind","inverse-kind","related-type","rule","edge","related"])]
     pub clear_filter: Vec<String>,
 }
 #[derive(Debug, Args)]
 pub struct RelationshipArgs {
+    /// Concept ID whose outgoing links or incoming backlinks to inspect.
     pub concept: String,
+    /// Path to the bundle directory. Omit to use the selected bundle.
     pub bundle: Option<String>,
+    /// Include individual relationship occurrences with their labels, field paths, and attributes.
     #[arg(long)]
     pub details: bool,
     #[command(flatten)]
     pub filters: EdgeFilterArgs,
+    /// Return at most this many results after filtering. Use a positive count.
     #[arg(long)]
     pub limit: Option<usize>,
+    /// Skip this many filtered results before returning the page. Requires --limit.
     #[arg(long, default_value_t = 0, requires = "limit")]
     pub offset: usize,
+    /// Examine at most this many concept documents. A partial scan can leave additional matches unknown.
     #[arg(long, conflicts_with = "full_scan")]
     pub scan_limit: Option<usize>,
+    /// Examine every eligible document in the selected scope. A result limit still controls the returned page.
     #[arg(long)]
     pub full_scan: bool,
 }
@@ -335,8 +372,31 @@ pub struct RelationshipArgs {
 /// A bare bundle positional, shared by commands that take no other argument.
 #[derive(Debug, Args)]
 pub struct BundleArgs {
-    /// Bundle directory (explicit, then $OKF_BUNDLE, nearest okf.toml, or current directory).
+    /// Bundle directory.
     pub bundle: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct ExactReadArgs {
+    /// Primary bundle directory.
+    pub bundle: Option<String>,
+    /// Version 1 exact request document: inline YAML/JSON, @file, or stdin (-).
+    #[arg(long)]
+    pub from: String,
+    /// Positive retained passage byte limit.
+    #[arg(long, value_parser = parse_positive_usize)]
+    pub passage_bytes: Option<usize>,
+    /// Require the evaluation to match a saved exact result stream (@file or stdin).
+    #[arg(long)]
+    pub expect: Option<String>,
+}
+
+fn parse_positive_usize(value: &str) -> Result<usize, String> {
+    value
+        .parse::<usize>()
+        .ok()
+        .filter(|value| *value > 0)
+        .ok_or_else(|| "expected a positive integer".into())
 }
 
 #[derive(Debug, Args)]
@@ -347,21 +407,28 @@ pub struct SourceScanArgs {
 
 #[derive(Debug, Args)]
 pub struct SearchArgs {
+    /// Apply a named list or search preset from the bundle manifest before command-line filters.
     #[arg(long)]
     pub preset: Option<String>,
+    /// Drop an inherited query filter: type, tag, text, field, or facet-filter. Repeat for additional categories.
     #[arg(long, value_parser=["type","tag","text","field","facet-filter"])]
     pub clear_filter: Vec<String>,
+    /// During relationship expansion, keep edges with this authored relationship label.
     #[arg(long)]
     pub expand_kind: Vec<String>,
+    /// During expansion, keep edges with this inverse label in the ontology.
     #[arg(long)]
     pub expand_inverse_kind: Vec<String>,
+    /// During expansion, keep related concepts with this exact type.
     #[arg(long)]
     pub expand_related_type: Vec<String>,
+    /// During expansion, require a condition on the relationship’s attributes, e.g. 'required=true'.
     #[arg(long)]
     pub expand_edge_filter: Vec<String>,
+    /// During expansion, require a condition on the related concept’s metadata, e.g. 'audience=user'.
     #[arg(long)]
     pub expand_related_filter: Vec<String>,
-    /// Bundle directory (explicit, then $OKF_BUNDLE, nearest okf.toml, or current directory).
+    /// Bundle directory.
     pub bundle: Option<String>,
     /// Filter by exact concept `type`.
     #[arg(long = "type")]
@@ -372,7 +439,7 @@ pub struct SearchArgs {
     /// Text query (repeatable). Repeated phrases use AND semantics by default.
     #[arg(long = "text")]
     pub text: Vec<String>,
-    /// Text matching: phrase (default), all tokens, any token, or literal source text.
+    /// Text matching: phrase, all tokens, any token, or literal source text.
     #[arg(long = "match", value_enum, default_value_t = SearchMatchArg::Phrase)]
     pub match_mode: SearchMatchArg,
     /// Text fields to search (comma-separated or repeatable).
@@ -383,7 +450,7 @@ pub struct SearchArgs {
         default_value = "id,title,description,body"
     )]
     pub in_: Vec<SearchFieldArg>,
-    /// Result order: deterministic relevance (default) or concept id.
+    /// Result order: deterministic relevance or concept id.
     #[arg(long, value_enum, default_value_t = SearchSortArg::Relevance)]
     pub sort: SearchSortArg,
     /// Return at most this many results after all filters and sorting.
@@ -467,9 +534,9 @@ pub enum SearchSortArg {
 
 #[derive(Debug, Args)]
 pub struct IdArgs {
-    /// Concept id (leading slash optional), e.g. `tables/customers`.
+    /// Attested Computation concept ID, e.g. computations/monthly-total.
     pub concept: String,
-    /// Bundle directory (explicit, then $OKF_BUNDLE, nearest okf.toml, or current directory).
+    /// Bundle directory.
     pub bundle: Option<String>,
     /// Show individual semantic relationship occurrences and configured inverse labels.
     #[arg(long)]
@@ -494,7 +561,7 @@ pub struct SavedQueryArgs {
     /// Text query (repeatable). Repeated phrases use AND semantics by default.
     #[arg(long = "text")]
     pub text: Vec<String>,
-    /// Text matching: phrase (default), all tokens, any token, or literal source text.
+    /// Text matching: phrase, all tokens, any token, or literal source text.
     #[arg(long = "match", value_enum, default_value_t = SearchMatchArg::Phrase)]
     pub match_mode: SearchMatchArg,
     /// Text fields to search (comma-separated or repeatable).
@@ -505,7 +572,7 @@ pub struct SavedQueryArgs {
         default_value = "id,title,description,body"
     )]
     pub in_: Vec<SearchFieldArg>,
-    /// Result order: deterministic relevance (default) or concept id.
+    /// Result order: deterministic relevance or concept id.
     #[arg(long, value_enum, default_value_t = SearchSortArg::Relevance)]
     pub sort: SearchSortArg,
     /// Return at most this many results after all filters and sorting.
@@ -538,6 +605,40 @@ pub struct SavedQueryArgs {
     /// Full heading path as a JSON array of titles.
     #[arg(long, conflicts_with="project", value_parser=parse_heading_path)]
     pub section: Option<HeadingPath>,
+    /// V2 only. Declared parameter values as YAML/JSON, inline, @file, or stdin (-).
+    #[arg(long)]
+    pub inputs: Option<String>,
+    /// V2 only. Timezone-aware RFC3339 evaluation instant, for selected sources.
+    #[arg(long)]
+    pub at: Option<String>,
+    /// V2 only. Positive retained passage byte limit.
+    #[arg(long, value_parser = parse_positive_usize)]
+    pub passage_bytes: Option<usize>,
+    /// V2 only. Include bounded evaluation explanation in the acquired result.
+    #[arg(long)]
+    pub explain: bool,
+    /// V2 only. Compare to an earlier acquired result stream (@file or stdin).
+    #[arg(long)]
+    pub expect: Option<String>,
+    /// V2 only. Render the acquired result for an agent or as Markdown.
+    #[arg(long, value_enum, conflicts_with = "json")]
+    pub format: Option<QueryFormatArg>,
+}
+
+#[derive(Debug, Args)]
+pub struct RenderQueryArgs {
+    /// Complete stream from a v2 query or exact read, from @file or stdin (-).
+    #[arg(long)]
+    pub from: String,
+    /// Render for an agent or as Markdown.
+    #[arg(long, value_enum, default_value_t = QueryFormatArg::Agent)]
+    pub format: QueryFormatArg,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub enum QueryFormatArg {
+    Agent,
+    Md,
 }
 
 #[derive(Clone, Debug)]
@@ -558,7 +659,7 @@ pub struct ShowArgs {
     pub section: Option<HeadingPath>,
     /// Concept id (leading slash optional), e.g. `tables/customers`.
     pub concept: String,
-    /// Bundle directory (explicit, then $OKF_BUNDLE, nearest okf.toml, or current directory).
+    /// Bundle directory.
     pub bundle: Option<String>,
     /// Show only the Markdown heading outline with 1-based document line numbers.
     #[arg(long, conflicts_with = "lines")]
@@ -579,9 +680,9 @@ pub struct ShowArgs {
 
 #[derive(Debug, Args)]
 pub struct BrowseArgs {
-    /// Bundle directory (explicit, then $OKF_BUNDLE, nearest okf.toml, or current directory).
+    /// Bundle directory.
     pub bundle: Option<String>,
-    /// Bundle-relative directory to browse (default: root `/`).
+    /// Directory within the bundle to browse. Use / for its root.
     #[arg(long, default_value = "/")]
     pub directory: String,
 }
@@ -590,22 +691,22 @@ pub struct BrowseArgs {
 pub struct GraphArgs {
     #[command(flatten)]
     pub filters: EdgeFilterArgs,
-    /// Bundle directory (explicit, then $OKF_BUNDLE, nearest okf.toml, or current directory).
+    /// Bundle directory.
     pub bundle: Option<String>,
     /// Optional concept at the neighborhood root; without one, render the entire graph.
     #[arg(long = "root")]
     pub concept: Option<String>,
-    /// Output format: mermaid (default), dot, or graphml.
+    /// Choose the graph encoding: mermaid, dot, or graphml.
     #[arg(long, value_enum, default_value = "mermaid")]
     pub format: GraphFormatArg,
-    /// Edges to follow from the root: outgoing (default), incoming, or both.
+    /// Follow links to their targets (outgoing), back to their sources (incoming), or in both directions (both).
     #[arg(
         long,
         value_parser = ["outgoing", "incoming", "both"],
         default_value = "outgoing"
     )]
     pub direction: Option<String>,
-    /// Maximum neighbor distance from the root (0 = root only; default: unbounded).
+    /// Stop after this many hops from --root. Use 0 for the root alone or 1 for direct neighbors. Omit for unlimited depth.
     #[arg(long, requires = "concept")]
     pub depth: Option<usize>,
 }
@@ -614,7 +715,7 @@ pub struct GraphArgs {
 pub struct ResolveArgs {
     /// Link or concept id to resolve.
     pub link: String,
-    /// Bundle directory (explicit, then $OKF_BUNDLE, nearest okf.toml, or current directory).
+    /// Bundle directory.
     pub bundle: Option<String>,
     /// Resolve a relative link against this containing concept id.
     #[arg(long)]
@@ -640,7 +741,7 @@ pub struct ArtifactListArgs {
 pub struct ArtifactResolveArgs {
     /// Resource path, URL, or scope descriptor.
     pub resource: String,
-    /// Bundle directory (explicit, then $OKF_BUNDLE, nearest okf.toml, or current directory).
+    /// Bundle directory.
     pub bundle: Option<String>,
     /// Resolve a relative resource against this declaring concept id.
     #[arg(long)]
@@ -651,7 +752,7 @@ pub struct ArtifactResolveArgs {
 pub struct ArtifactShowArgs {
     /// Artifact path relative to the bundle root, or to --from when provided.
     pub resource: String,
-    /// Bundle directory (explicit, then $OKF_BUNDLE, nearest okf.toml, or current directory).
+    /// Bundle directory.
     pub bundle: Option<String>,
     /// Resolve a relative resource against this declaring concept id.
     #[arg(long)]
@@ -674,9 +775,9 @@ pub struct ArtifactPutArgs {
     /// Read artifact bytes from @file (file path is relative to the current directory).
     #[arg(value_name = "@FILE")]
     pub input: String,
-    /// Bundle directory (explicit, then $OKF_BUNDLE, nearest okf.toml, or current directory).
+    /// Bundle directory.
     pub bundle: Option<String>,
-    /// Refuse to overwrite an existing file (the default).
+    /// Require a new destination file.
     #[arg(long, conflicts_with = "replace")]
     pub create_only: bool,
     /// Allow replacement of an existing artifact, leaving source fingerprints for drift checks.
@@ -686,7 +787,7 @@ pub struct ArtifactPutArgs {
 
 #[derive(Debug, Args)]
 pub struct LintArgs {
-    /// Bundle directory (explicit, then $OKF_BUNDLE, nearest okf.toml, or current directory).
+    /// Bundle directory.
     pub bundle: Option<String>,
     /// Compare findings with a saved lint baseline.
     #[arg(long, conflicts_with_all = ["write_baseline", "baseline_ref", "fix"])]
@@ -697,7 +798,7 @@ pub struct LintArgs {
     /// Compare with the workspace catalog, lock and bundles at this exact local Git revision.
     #[arg(long, conflicts_with = "fix")]
     pub baseline_ref: Option<String>,
-    /// Normalize frontmatter order bundle-wide for the enabled frontmatter-order rule.
+    /// Reorder frontmatter in the selected bundle when the frontmatter-order rule is enabled.
     #[arg(long)]
     pub fix: bool,
     /// Severity threshold that makes the run fail (exit 1): never|info|warn|error|any.
@@ -707,9 +808,9 @@ pub struct LintArgs {
 
 #[derive(Debug, Args)]
 pub struct FailOnArgs {
-    /// Bundle directory (explicit, then $OKF_BUNDLE, nearest okf.toml, or current directory).
+    /// Bundle directory.
     pub bundle: Option<String>,
-    /// Fail on any result: never (default) or any; info/warn/error are compatibility aliases.
+    /// Fail on any result: never or any; info/warn/error are compatibility aliases.
     #[arg(long = "fail-on", value_enum, default_value = "never")]
     pub fail_on: Option<FailOnArg>,
 }
@@ -732,7 +833,7 @@ pub struct StaleArgs {
     /// Emit a count of examined, displayed, and omitted findings.
     #[arg(long)]
     pub summary: bool,
-    /// Fail when any examined source has one of these states.
+    /// Exit 1 when an examined finding matches a listed state, including findings hidden by --only.
     #[arg(long = "fail-on-state", value_enum, value_delimiter = ',')]
     pub fail_on_state: Vec<SourceState>,
 }
@@ -761,12 +862,12 @@ impl SourceState {
 
 #[derive(Debug, Args)]
 pub struct AffectedArgs {
-    /// Bundle directory (explicit, then $OKF_BUNDLE, nearest okf.toml, or current directory).
+    /// Bundle directory.
     pub bundle: Option<String>,
     /// A changed link/concept-id/resource (repeatable; use - to read stdin).
     #[arg(long = "changed", allow_hyphen_values = true)]
     pub changed: Vec<String>,
-    /// Interpret changed paths relative to the bundle, repository, or invocation directory.
+    /// Choose the base for changed paths: bundle (bundle root), repo (Git worktree root), or filesystem (current directory for relative paths).
     #[arg(long = "changed-base", value_enum, default_value_t = ChangedBase::Bundle)]
     pub changed_base: ChangedBase,
     /// Follow the cascade past direct dependents.
@@ -775,7 +876,13 @@ pub struct AffectedArgs {
     /// Cap hops with --transitive.
     #[arg(long, requires = "transitive")]
     pub depth: Option<usize>,
-    /// Fail (exit 1) on any affected concept: never (default) | info | warn | error | any.
+    /// Include exact heading reference and saved-query section consumers.
+    #[arg(long)]
+    pub heading_consumers: bool,
+    /// Evaluate concept-start saved queries at this anchor (repeatable).
+    #[arg(long, requires = "heading_consumers")]
+    pub consumer_start: Vec<String>,
+    /// Fail (exit 1) on any affected consumer: never | info | warn | error | any.
     #[arg(long = "fail-on", value_enum, default_value = "never")]
     pub fail_on: Option<FailOnArg>,
 }
@@ -791,9 +898,9 @@ pub enum ChangedBase {
 pub struct DiffArgs {
     /// Git ref to diff against (e.g. `HEAD`, a branch, or a commit).
     pub git_ref: String,
-    /// Bundle directory (explicit, then $OKF_BUNDLE, nearest okf.toml, or current directory).
+    /// Bundle directory.
     pub bundle: Option<String>,
-    /// Fail (exit 1) on any change: never (default) | info | warn | error | any.
+    /// Fail (exit 1) on any change: never | info | warn | error | any.
     #[arg(long = "fail-on", value_enum, default_value = "never")]
     pub fail_on: Option<FailOnArg>,
 }
@@ -801,6 +908,7 @@ pub struct DiffArgs {
 #[derive(Debug, Args)]
 #[command(group(clap::ArgGroup::new("doctor_repairs").args(["fix_safe", "normalize_relative_links"]).multiple(true)))]
 pub struct DoctorArgs {
+    /// During --migrate-config, map the legacy default bundle path to this catalog registration ID.
     #[arg(long, requires = "migrate_config")]
     pub default_bundle_id: Option<String>,
     /// Plan legacy TOML migration from this exact configuration file.
@@ -812,7 +920,7 @@ pub struct DoctorArgs {
     /// Explicitly apply a saved configuration migration plan.
     #[arg(long, conflicts_with_all=["migrate_config", "fix_safe", "normalize_relative_links"])]
     pub migration_apply: Option<String>,
-    /// Bundle directory (explicit, then $OKF_BUNDLE, nearest okf.toml, or current directory).
+    /// Bundle directory.
     pub bundle: Option<String>,
     /// Target OKF version.
     #[arg(long, default_value = "0.2", value_parser = ["0.2"])]
@@ -833,7 +941,7 @@ pub struct DoctorArgs {
 
 #[derive(Debug, Args)]
 pub struct InitArgs {
-    /// Bundle directory to create (explicit, then $OKF_BUNDLE, nearest okf.toml, or current directory).
+    /// Bundle directory to create.
     pub bundle: Option<String>,
     /// Title for the scaffolded root `index.md`.
     #[arg(long, conflicts_with = "no_index")]
@@ -850,7 +958,7 @@ pub struct InitArgs {
 pub struct AddArgs {
     /// Bundle-relative path of the new concept (with or without `.md`).
     pub path: String,
-    /// Bundle directory (explicit, then $OKF_BUNDLE, nearest okf.toml, or current directory).
+    /// Bundle directory.
     pub bundle: Option<String>,
     /// Concept `type` (an ontology concept-type key). Optional with `--attested`.
     #[arg(long = "type")]
@@ -894,7 +1002,7 @@ pub struct AddArgs {
     /// Declared parameter `name:type[:required]` (repeatable).
     #[arg(long = "parameter")]
     pub parameter: Vec<String>,
-    /// Path to a computation file; omit to scaffold one inline computation fence.
+    /// Path to the computation file for an Attested Computation.
     #[arg(long, conflicts_with = "inline_computation")]
     pub computation: Option<String>,
     /// Inline sanctioned computation text, literal, `@file`, or `-` for stdin.
@@ -921,7 +1029,7 @@ pub struct AddArgs {
 pub struct EditArgs {
     /// Concept id to edit.
     pub concept: String,
-    /// Bundle directory (explicit, then $OKF_BUNDLE, nearest okf.toml, or current directory).
+    /// Bundle directory.
     pub bundle: Option<String>,
     /// Set/update a scalar field, `key=value` (repeatable).
     #[arg(long = "set")]
@@ -996,9 +1104,9 @@ pub struct EditArgs {
 pub struct RefreshArgs {
     /// Concept id to refresh.
     pub concept: String,
-    /// Bundle directory (explicit, then $OKF_BUNDLE, nearest okf.toml, or current directory).
+    /// Bundle directory.
     pub bundle: Option<String>,
-    /// Fail (exit 1) when any source is skipped: never (default) | skipped | any.
+    /// Fail (exit 1) when any source is skipped: never | skipped | any.
     #[arg(long = "fail-on", value_enum, default_value = "never")]
     pub fail_on: Option<RefreshFailOn>,
     /// Require the ontology write gate even when bundle policy leaves it disabled.
@@ -1012,7 +1120,7 @@ pub struct MvArgs {
     pub old: String,
     /// New concept id.
     pub new: String,
-    /// Bundle directory (explicit, then $OKF_BUNDLE, nearest okf.toml, or current directory).
+    /// Bundle directory.
     pub bundle: Option<String>,
     /// Require the ontology write gate even when bundle policy leaves it disabled.
     #[arg(long)]
@@ -1023,7 +1131,7 @@ pub struct MvArgs {
 pub struct RmArgs {
     /// Concept id to remove.
     pub concept: String,
-    /// Bundle directory (explicit, then $OKF_BUNDLE, nearest okf.toml, or current directory).
+    /// Bundle directory.
     pub bundle: Option<String>,
     /// Remove even if backlinks would dangle.
     #[arg(long)]
@@ -1037,7 +1145,7 @@ pub struct RmArgs {
 pub struct VerifyArgs {
     /// Concept id to verify.
     pub concept: String,
-    /// Bundle directory (explicit, then $OKF_BUNDLE, nearest okf.toml, or current directory).
+    /// Bundle directory.
     pub bundle: Option<String>,
     /// The reviewing actor (e.g. `human:andrey` or `process:ci`).
     #[arg(long = "by")]
@@ -1049,7 +1157,7 @@ pub struct VerifyArgs {
 
 #[derive(Debug, Args)]
 pub struct DocsArgs {
-    /// Bundle directory (explicit, then $OKF_BUNDLE, nearest okf.toml, or current directory).
+    /// Bundle directory.
     pub bundle: Option<String>,
     /// Output format: md|html|graphml|obsidian|index; pdf is retained but unavailable.
     #[arg(long, value_enum, default_value = "md")]
@@ -1060,7 +1168,7 @@ pub struct DocsArgs {
 pub struct OntShowArgs {
     /// Name of the definition to inspect.
     pub name: String,
-    /// Bundle directory (explicit, then $OKF_BUNDLE, nearest okf.toml, or current directory).
+    /// Bundle directory.
     pub bundle: Option<String>,
 }
 
@@ -1068,9 +1176,9 @@ pub struct OntShowArgs {
 pub struct OntRemoveArgs {
     /// Name of the definition to remove.
     pub name: String,
-    /// Bundle directory (explicit, then $OKF_BUNDLE, nearest okf.toml, or current directory).
+    /// Bundle directory.
     pub bundle: Option<String>,
-    /// Validate and preview the change without writing.
+    /// Validate and preview the change without changing ontology.yaml.
     #[arg(long)]
     pub dry_run: bool,
     /// Examine every registered consumer of a shared ontology sidecar.
@@ -1085,7 +1193,7 @@ pub struct OntRemoveArgs {
 pub struct OntEditArgs {
     /// Concept type name.
     pub name: String,
-    /// Bundle directory (explicit, then $OKF_BUNDLE, nearest okf.toml, or current directory).
+    /// Bundle directory.
     pub bundle: Option<String>,
     /// Description of the concept type.
     #[arg(long)]
@@ -1117,7 +1225,7 @@ pub struct OntEditArgs {
     /// Merge a concept-type definition from inline YAML, @file, a file path, or stdin (-).
     #[arg(long, allow_hyphen_values = true)]
     pub from: Option<String>,
-    /// Validate and preview the change without writing.
+    /// Validate and preview the change without changing ontology.yaml.
     #[arg(long)]
     pub dry_run: bool,
     /// Mark the exact `Attested Computation` type as standard attested.
@@ -1140,7 +1248,7 @@ pub struct OntFieldTypeEditArgs {
     /// Complete field-type definition: inline YAML, @file, a file path, or stdin (-).
     #[arg(long, allow_hyphen_values = true)]
     pub from: String,
-    /// Validate and preview the change without writing.
+    /// Validate and preview the change without changing ontology.yaml.
     #[arg(long)]
     pub dry_run: bool,
     /// Examine every registered consumer of a shared ontology sidecar.
@@ -1158,7 +1266,7 @@ pub struct OntApplyArgs {
     /// Coordinated change document: inline YAML, @file, a file path, or stdin (-).
     #[arg(long, allow_hyphen_values = true)]
     pub from: String,
-    /// Validate and preview the change without writing.
+    /// Validate and preview the change without changing ontology.yaml.
     #[arg(long)]
     pub dry_run: bool,
     /// Examine every registered consumer of a shared ontology sidecar.
@@ -1194,7 +1302,7 @@ pub struct ChangeSetArgs {
     /// Version 1 change document: inline YAML/JSON, @file, or stdin (-).
     #[arg(long, allow_hyphen_values = true)]
     pub from: String,
-    /// Require this base digest from a previous plan before applying.
+    /// Require the current baseline to match this digest when previewing or applying.
     #[arg(long)]
     pub expect: Option<String>,
     /// Validate and preview without publishing authored files (also the behavior of changeset plan).
@@ -1205,76 +1313,6 @@ pub struct ChangeSetArgs {
     pub require_ontology_gate: bool,
 }
 
-/// The same capability table drives runtime admission, help and machine discovery.
-pub fn supports_scope(name: &str) -> bool {
-    matches!(
-        name,
-        "graph"
-            | "backlinks"
-            | "links"
-            | "resolve"
-            | "affected"
-            | "lint"
-            | "doctor"
-            | "search"
-            | "query"
-            | "list"
-            | "artifact resolve"
-            | "artifact show"
-            | "stale"
-            | "refresh"
-            | "bundle context"
-            | "catalog update"
-            | "mv"
-            | "rm"
-            | "changeset plan"
-            | "changeset apply"
-            | "changeset digest"
-    )
-}
-pub fn supports_revision(name: &str) -> bool {
-    matches!(
-        name,
-        "graph"
-            | "backlinks"
-            | "links"
-            | "resolve"
-            | "affected"
-            | "search"
-            | "query"
-            | "list"
-            | "show"
-            | "browse"
-            | "artifact resolve"
-            | "artifact show"
-            | "artifact list"
-            | "ontology list"
-            | "ontology show"
-            | "ontology field-type list"
-            | "ontology field-type show"
-            | "bundle context"
-            | "bundle resource list"
-            | "bundle resource show"
-    )
-}
-pub fn supports_bundle(name: &str) -> bool {
-    !name.starts_with("learn ") && !matches!(name, "schema" | "catalog" | "version" | "source-scan")
-}
-
-pub fn supports_catalog(name: &str) -> bool {
-    !name.starts_with("learn ") && !matches!(name, "schema" | "version" | "source-scan")
-}
-pub fn supports_guidance(name: &str) -> bool {
-    supports_bundle(name) && name != "bundle select" && !name.starts_with("catalog")
-}
-pub fn supports_context(name: &str) -> bool {
-    supports_guidance(name) && !matches!(name, "init" | "bundle context" | "changeset recover")
-}
-pub fn supports_selection(name: &str) -> bool {
-    supports_bundle(name)
-        && !name.starts_with("catalog")
-        && !matches!(name, "init" | "bundle select")
-}
 pub fn command_tree() -> clap::Command {
     let mut command = Cli::command();
     let globals = command
@@ -1321,7 +1359,7 @@ pub fn command_tree() -> clap::Command {
         }
         if name == "computation check" {
             *command = command.clone().mut_arg("details", |a| {
-                a.help("Compatibility option; detailed output is not implemented for this command")
+                a.help("Accepted for compatibility. Use --json for contract details")
             });
         }
     }

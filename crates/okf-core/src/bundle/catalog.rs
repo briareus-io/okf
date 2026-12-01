@@ -1,4 +1,5 @@
 //! Optional tool-local catalog. Identities do not change standard concept IDs.
+use super::remote::CacheLocation;
 use crate::error::{OkfError, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -132,16 +133,35 @@ pub fn declared_directory_entries(path: &Path) -> Result<BTreeMap<String, Catalo
 /// Machine-local override file: `bundles: {acme.finance: /local/checkout}`.
 /// Paths are relative to the override file. Only registered IDs can be overridden.
 pub fn load_catalog(path: &Path, overrides: Option<&Path>) -> Result<Catalog> {
-    load_catalog_impl(path, overrides, false)
+    load_catalog_impl(path, overrides, false, None, |base, path| base.join(path))
 }
 /// Resolve selection identities without inspecting transactional bundle contents.
 pub fn load_catalog_for_selection(path: &Path, overrides: Option<&Path>) -> Result<Catalog> {
-    load_catalog_impl(path, overrides, true)
+    load_catalog_impl(path, overrides, true, None, |base, path| base.join(path))
+}
+pub(crate) fn load_catalog_for_selection_with_cache(
+    path: &Path,
+    overrides: Option<&Path>,
+    cache: &CacheLocation,
+) -> Result<Catalog> {
+    load_catalog_impl(path, overrides, true, Some(cache), |base, path| {
+        base.join(path)
+    })
+}
+pub(crate) fn load_workspace_catalog(
+    path: &Path,
+    overrides: Option<&Path>,
+    cache: &CacheLocation,
+    rebase: impl Fn(&Path, &str) -> PathBuf,
+) -> Result<Catalog> {
+    load_catalog_impl(path, overrides, true, Some(cache), rebase)
 }
 fn load_catalog_impl(
     path: &Path,
     overrides: Option<&Path>,
     selection_only: bool,
+    cache: Option<&CacheLocation>,
+    rebase: impl Fn(&Path, &str) -> PathBuf,
 ) -> Result<Catalog> {
     let text = std::fs::read_to_string(path)?;
     let value: yaml_serde::Value = yaml_serde::from_str(&text)
@@ -161,7 +181,7 @@ fn load_catalog_impl(
     let configured_override = file
         .catalog_overrides
         .as_ref()
-        .map(|p| path.parent().unwrap_or(Path::new(".")).join(p));
+        .map(|p| rebase(path.parent().unwrap_or(Path::new(".")), p));
     let overrides = overrides.or(configured_override.as_deref());
     let mut entries = BTreeMap::new();
     for (id, registration) in file.bundles {
@@ -172,14 +192,14 @@ fn load_catalog_impl(
         }
         let mut settings = registration.settings;
         let root = match registration.location.type_.as_str() {
-            "directory" => absolute(
-                &path
-                    .parent()
-                    .unwrap_or(Path::new("."))
-                    .join(&registration.location.path),
-            )?,
+            "directory" => absolute(&rebase(
+                path.parent().unwrap_or(Path::new(".")),
+                &registration.location.path,
+            ))?,
             "git" => {
-                let resolved = if selection_only {
+                let resolved = if let Some(cache) = cache {
+                    super::remote::resolve_registration_metadata_with_cache(path, &id, cache)?
+                } else if selection_only {
                     super::remote::resolve_registration_metadata(path, &id)?
                 } else {
                     super::remote::resolve_registration(path, &id)?
@@ -223,7 +243,7 @@ fn load_catalog_impl(
             let entry = entries.get_mut(&id).ok_or_else(|| {
                 OkfError::Usage(format!("override names unknown bundle ID: {id}"))
             })?;
-            entry.root = absolute(&overrides.parent().unwrap_or(Path::new(".")).join(root))?;
+            entry.root = absolute(&rebase(overrides.parent().unwrap_or(Path::new(".")), &root))?;
             if !selection_only && entry.settings.contains_key("remote") {
                 super::remote::validate_override(path, &id, &entry.root)?;
             }
@@ -231,7 +251,8 @@ fn load_catalog_impl(
         }
     }
     for entry in entries.values_mut() {
-        entry.available = entry.root.is_dir()
+        entry.available = !entry.root.as_os_str().is_empty()
+            && entry.root.is_dir()
             && entry.settings.get("remote").is_none_or(|origin| {
                 entry.overridden || origin.get("state").and_then(|v| v.as_str()) == Some("matched")
             });
@@ -272,6 +293,15 @@ impl Catalog {
             .get(id)
             .ok_or_else(|| OkfError::Usage(format!("unknown bundle ID: {id}")))
     }
+    pub(crate) fn entry_for_root(&self, path: &Path) -> Option<&CatalogEntry> {
+        if let Some(entry) = self.entries.values().find(|entry| entry.root == path) {
+            return Some(entry);
+        }
+        let path = canonical_existing(path).ok()?;
+        self.entries
+            .values()
+            .find(|entry| canonical_existing(&entry.root).is_ok_and(|root| root == path))
+    }
     pub fn containing(&self, path: &Path) -> Option<&CatalogEntry> {
         let path = std::fs::canonicalize(path).unwrap_or_else(|_| normalize(path));
         self.entries
@@ -295,6 +325,30 @@ pub fn absolute(path: &Path) -> Result<PathBuf> {
         std::env::current_dir()?.join(path)
     };
     Ok(normalize(&path))
+}
+/// Resolve filesystem aliases on the deepest existing ancestor and retain a missing suffix.
+pub(crate) fn canonical_existing(path: &Path) -> Result<PathBuf> {
+    let abs = absolute(path)?;
+    let mut existing = abs.as_path();
+    let mut tail = Vec::new();
+    loop {
+        match std::fs::symlink_metadata(existing) {
+            Ok(_) => break,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
+        tail.push(
+            existing
+                .file_name()
+                .ok_or_else(|| OkfError::usage("invalid destination"))?,
+        );
+        existing = existing
+            .parent()
+            .ok_or_else(|| OkfError::usage("invalid destination parent"))?;
+    }
+    let mut path = existing.canonicalize()?;
+    path.extend(tail.into_iter().rev());
+    Ok(path)
 }
 /// Normalize actual filesystem paths without clamping traversal to a bundle root.
 pub fn normalize(path: &Path) -> PathBuf {

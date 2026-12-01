@@ -14,12 +14,19 @@ description: >-
 ---
 # Consume remote bundles
 
-A Git catalog registration describes an upstream bundle. A committed YAML lock records the accepted
-revision. Ordinary reads resolve that revision from local storage. In this example an application
-bundle needs a shared product definition. You need an existing application bundle in `knowledge/`
-and read access to a Git repository containing a bundle at `bundles/products`. Substitute your
-repository URL, branch, and bundle path in the catalog. Run each command from the directory
-containing the catalog.
+Your application uses product definitions maintained by another team. When that team changes its
+bundle, you want to see which definitions and consumers are affected before your application starts
+reading a new revision.
+
+| Stage | What the consumer reads |
+| --- | --- |
+| A branch advances upstream | The consumer still reads the commit in its accepted lock. |
+| You generate a plan | The plan identifies a candidate commit and reports the examined consumer impact. The accepted lock still selects the old commit. |
+| You accept the reviewed plan | The lock selects the reviewed commit. Sync makes its contents available locally. |
+
+For this example you need an application bundle in `knowledge/` and read access to a Git repository
+with a bundle at `bundles/products`. Substitute its URL, branch, and bundle path below. Run the
+commands from the directory containing the catalog.
 
 ## Declare the dependency
 
@@ -44,7 +51,9 @@ bundles:
       manifest_required: false
 ```
 
-Remote candidates must pass bundle-profile conformance and manifest/ontology validation. An
+This example accepts a v1 manifest or a bundle without a manifest. To consume a v2 manifest,
+include `2` in `manifest_versions` after checking your readers support it. Remote candidates
+must pass bundle-profile conformance and manifest/ontology validation. An
 explicitly configured ontology must be contained in the remote bundle; acquisition does not read a
 consumer-machine path named by upstream metadata.
 
@@ -124,23 +133,14 @@ link. Existing paths and HTTPS URLs retain their usual meanings.
 A source may also declare `bundle_ref.snapshot` when its claim requires a particular observation.
 A conflict with the accepted lock remains visible; available content is not automatically an
 acceptable substitute. Cross-bundle access still follows examination scope and never implicitly
-acquires a dependency. Ordinary Markdown viewers may need exported relative or web links.
+acquires a dependency.
 
-## Access, worktrees, and history
+## If a checkout or historical read differs
 
-Managed Git dependencies are read-only to OKF mutations. Local overrides change location, not
-accepted revision or access policy, and must match the accepted bundle content. Never reset or clean
-an owner's checkout to make an override pass.
-
-Immutable cache content can be shared across worktrees, while each worktree retains its own catalog
-and lock. Read-only CLI checks do not isolate arbitrary scripts or shell redirection; stronger
-protection requires filesystem permissions or a sandbox. Acquisition does not execute upstream
-hooks, content filters, workflows, or scripts.
-
-Historical inspection must identify the workspace catalog/lock revision separately from an
-explicitly inspected remote revision. Retain the reported repository, commit, and path when opening
-evidence. Historical reads do not fetch missing objects, substitute current files, or activate
-historical instructions.
-
-See [bundle customization](customize-a-bundle.md) for guidance and
+A managed dependency is read-only. If a local override disagrees with the lock, inspect the accepted
+revision before trusting the checkout. For cache sharing, worktree protection, and historical
+snapshot selection, see
+[cache and local overrides](../contributing/design/remote-bundles.md#cache-and-local-overrides),
+[managed writes](../contributing/design/remote-bundles.md#managed-read-only-enforcement), and
+[historical context](../contributing/design/remote-bundles.md#historical-context). See
 [configuration](../reference/configuration.md) for catalog selection and overrides.

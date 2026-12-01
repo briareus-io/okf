@@ -10,17 +10,10 @@ sources:
 ---
 # okf learn purge
 
-Delete managed counts and drafts and disable collection. See the [feedback guide](../guides/capture-local-feedback.md).
+Delete all managed drafts and counts in the active feedback directory and disable counting. Copies you exported stay at their destinations. See the [feedback guide](../guides/capture-local-feedback.md#optionally-count-recurring-cli-outcomes).
 
 ## Arguments
 
 _No arguments._
 
-Global `--json` requests NDJSON.
-
-Output stream: `feedback`.
-
-Supported global options: `--json`.
-
-Purge removes managed drafts and counts. Copies previously exported to user-selected destinations
-remain there.
+[Global options and command support](../reference/cli-contracts.md#options-for-learn-purge)

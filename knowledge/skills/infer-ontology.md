@@ -44,12 +44,3 @@ The workflow connects [list](../commands/list.md), [stats](../commands/stats.md)
 [ontology add](../commands/ontology-add.md), [ontology update](../commands/ontology-update.md),
 [validate](../commands/validate.md), [lint](../commands/lint.md), and
 [artifact resolve](../commands/artifact-resolve.md).
-
-Use [catalog](../commands/catalog.md) inspection to establish effective identity, local locations
-and interpretation settings. Additional bundle examination is explicit; report unavailable members
-and keep current candidates separate from requested snapshot evidence.
-
-Structured authoring follows the ontology skill's shared example. Use structured declaration
-YAML/file inputs and bulk apply for dependent schemas; use concept `--set-yaml`, object paths,
-or RFC 6902 patches for frontmatter. Review dry-run and actual diffs, preserve source lineage,
-and retain meaningful-change verification consequences. Model validation does not attest claims.

@@ -14,23 +14,25 @@ sources:
 
 Recover interrupted publication without overwriting intervening edits.
 
-See the [complete CLI reference](index.md) for operation schemas and guarantees.
-
 ## Arguments
 
 | Argument | Type | Required | Description |
 |----------|------|----------|-------------|
-| `<bundle>` | positional | no | Bundle directory (explicit, then $OKF_BUNDLE, nearest okf.toml, or current directory) |
+| `<bundle>` | positional | no | Bundle directory |
 
-Global `--json` requests NDJSON. The optional trailing `bundle` positional is a path; `--bundle-id` selects a catalog identity. Selection uses explicit path or ID, `$OKF_BUNDLE` (path), registered containing bundle, configured default, sole catalog entry, then uncataloged cwd. Selection and examination scope are separate.
+[Global options and command support](../reference/cli-contracts.md#options-for-changeset-recover)
 
-Output stream: `changeset-recovery`.
+## Recover an interrupted write
 
-Supported global options: `--bundle-id`, `--catalog`, `--guidance`, `--json`, `--selection`.
+After a write to the manual is interrupted, run recovery on that same bundle.
 
-Roll back an interrupted uncommitted publication, or finish cleanup of a committed one. Recovery
-refuses an active publisher and refuses to overwrite intervening edits. Preserve the journal if
-recovery reports a conflict; reconcile those files before retrying. Use bundle select and
---selection to bind the recovery root before acquiring a caller-owned mutex. Recovery skips
-guidance; --guidance off is accepted, while full/summary and --context are rejected. Reload normal
-context after recovery.
+```sh
+okf changeset recover knowledge
+```
+
+## Output
+
+Reports the recovery outcome and affected paths. Recovery rolls back an uncommitted publication or
+finishes cleanup of a committed one.
+
+A `no-pending-transaction` result means there was nothing to recover. If recovery reports an intervening edit, inspect the named path and preserve the newer work before reconciling it. See [recover an interrupted write](../reference/troubleshooting.md#recover-an-interrupted-write).

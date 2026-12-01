@@ -26,11 +26,15 @@ Search text must follow `--text`; the positional argument to search is the bundl
 use `okf list <bundle> --json` for an intended inventory. Use `okf browse <bundle> --directory
 <directory>` to descend; its positional is also the bundle.
 
-When the question matches a saved read chain, inspect its start and hops in
+When the question matches an unversioned saved read chain, inspect its start and hops in
 `okf bundle context <bundle> --operation query --format agent`.
 Use `okf query <name> <concept-id> --bundle <bundle>` for a concept start. Omit the concept
 ID for a preset start. Select properties or prose on the final matches. See the
 [worked example](references/query-planning.md#run-a-saved-read-chain).
+
+For a versioned saved query or a batch of known concept sections, use the
+[context compiler procedure](references/query-planning.md#acquire-and-deliver-context).
+Check the installed reader's request capabilities before choosing the procedure.
 
 ## Progressive disclosure
 

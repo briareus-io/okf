@@ -7,26 +7,30 @@ description: >-
   Inspects an Attested Computation contract and its artifacts without executing the
   computation.
 sources:
+- resource: crates/okf-cli/src/commands/artifact.rs
+  kind: git-path
 - resource: crates/okf-cli/src/commands/schema.rs
   kind: git-path
 last_modified: 2026-10-04T20:39:29Z
 ---
 # okf computation check
 
-Checks the exact type, required runtime, parameters, inline-or-file computation choice, executor receipt, and attester resources. Its execution state is always `not-run`.
+Inspect an `Attested Computation` concept's runtime, parameters, inline or file-based computation, executor receipt, and attester resources. The report lists contract issues, including missing or blocked resources. A completed inspection returns exit code `0` when the issue list is empty and `1` when it finds issues. The execution state is always `not-run`.
 
 ## Arguments
 
 | Argument | Type | Required | Description |
 |----------|------|----------|-------------|
-| `<concept>` | positional | yes | Concept id (leading slash optional), e.g. `tables/customers` |
-| `<bundle>` | positional | no | Bundle directory (explicit, then $OKF_BUNDLE, nearest okf.toml, or current directory) |
-| `--details` | bool | no | Compatibility option; detailed output is not implemented for this command (default: `false`) |
+| `<concept>` | positional | yes | Attested Computation concept ID, e.g. computations/monthly-total |
+| `<bundle>` | positional | no | Bundle directory |
+| `--details` | flag | no | Accepted for compatibility. Use --json for contract details |
 
-Global `--json` requests NDJSON. The optional trailing `bundle` positional is a path; `--bundle-id` selects a catalog identity. Selection uses explicit path or ID, `$OKF_BUNDLE` (path), registered containing bundle, configured default, sole catalog entry, then uncataloged cwd. Selection and examination scope are separate.
+[Global options and command support](../reference/cli-contracts.md#options-for-computation-check)
 
-Output stream: `computation-contract`.
+## Example
 
-Supported global options: `--bundle-id`, `--catalog`, `--context`, `--guidance`, `--json`, `--selection`.
+For a bundle with an Attested Computation at `computations/monthly-total`, inspect its contract and resolved resources.
 
-Inspect-only: `execution: not-run` is not a passing runtime attestation. Document verification and inspection of executable resources never establish a run verdict.
+```sh
+okf computation check computations/monthly-total knowledge --json
+```

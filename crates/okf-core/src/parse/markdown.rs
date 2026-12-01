@@ -2,8 +2,8 @@
 //!
 //! Beyond the frontmatter/body split, this module hosts the shared ATX-heading primitives
 //! (`parse_atx`, `slugify`) used by both `markdown-heading` fingerprints and section-aware
-//! `okf edit`, plus [`find_section`], which locates a heading's line span for lossless
-//! splicing, and the shared [`FenceTracker`] for fenced code blocks.
+//! `okf edit`, plus `find_section`, which locates a heading's line span for lossless
+//! splicing, and the shared `FenceTracker` for fenced code blocks.
 
 /// Split a concept file's leading `---\n … \n---\n` frontmatter block from its body.
 ///

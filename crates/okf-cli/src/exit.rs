@@ -5,28 +5,25 @@ use crate::cli::Cli;
 use crate::commands;
 use clap::FromArgMatches;
 use clap::error::ErrorKind;
+use clap::parser::ValueSource;
 use okf_core::error::FailureReason;
 
 /// Parse argv, dispatch, and return the process exit code.
 pub fn run() -> i32 {
-    let cli = match crate::cli::command_tree()
-        .try_get_matches()
-        .and_then(|m| Cli::from_arg_matches(&m))
-    {
+    let matches = match crate::cli::command_tree().try_get_matches() {
+        Ok(matches) => matches,
+        Err(err) => return report_clap(&err),
+    };
+    let cli = match Cli::from_arg_matches(&matches) {
         Ok(cli) => cli,
-        Err(err) => {
-            // clap prints help/version/usage itself.
-            let _ = err.print();
-            return match err.kind() {
-                ErrorKind::DisplayHelp
-                | ErrorKind::DisplayVersion
-                | ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand => 0,
-                _ => 2,
-            };
-        }
+        Err(err) => return report_clap(&err),
     };
 
     okf_core::mutate::transaction::reset_publication_evidence();
+    let named = match &cli.command {
+        crate::cli::Command::Query(args) => commands::compiler::NamedQuery::prepare(&cli, args),
+        _ => Ok(None),
+    };
     let stream = !matches!(
         &cli.command,
         crate::cli::Command::Schema | crate::cli::Command::Version
@@ -39,12 +36,29 @@ pub fn run() -> i32 {
                 &cli.command,
                 crate::cli::Command::Changeset(crate::cli::ChangeSetCmd::Recover(_))
             );
-        if let Err(err) = crate::output::begin(&name, cli.json, writes, cli.revision.is_some()) {
+        let version = if matches!(
+            &cli.command,
+            crate::cli::Command::Read(_) | crate::cli::Command::Render(_)
+        ) {
+            2
+        } else {
+            named
+                .as_ref()
+                .ok()
+                .and_then(Option::as_ref)
+                .map_or(1, commands::compiler::NamedQuery::version)
+        };
+        let revision = version == 1 && cli.revision.is_some();
+        if let Err(err) = crate::output::begin(&name, cli.json, writes, revision, version) {
             return report(&err);
         }
     }
     let family = crate::learn::Family::for_command(&cli.command);
-    let result = commands::run(cli);
+    let result = match named {
+        Ok(Some(query)) => query.execute(cli, explicit_unversioned_override(&matches)),
+        Ok(None) => commands::run(cli, None),
+        Err(err) => Err(err),
+    };
     if let Some(family) = family {
         crate::learn::observe(family, &result);
     }
@@ -69,7 +83,11 @@ pub fn run() -> i32 {
                     _ => "internal-error",
                 },
             };
-            crate::output::mark_failure(err.exit_code(), reason);
+            crate::output::mark_failure(
+                err.exit_code(),
+                reason,
+                err.reason().is_some_and(FailureReason::retryable),
+            );
             if reason == "write-gate-incomplete" {
                 crate::output::mark_partial("examination", reason);
             }
@@ -83,6 +101,40 @@ pub fn run() -> i32 {
         return report(&err);
     }
     code
+}
+
+fn report_clap(err: &clap::Error) -> i32 {
+    let _ = err.print();
+    match err.kind() {
+        ErrorKind::DisplayHelp
+        | ErrorKind::DisplayVersion
+        | ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand => 0,
+        _ => 2,
+    }
+}
+
+fn explicit_unversioned_override(matches: &clap::ArgMatches) -> Option<String> {
+    let args = matches.subcommand_matches("query")?;
+    [
+        ("type_", "type"),
+        ("tag", "tag"),
+        ("text", "text"),
+        ("match_mode", "match"),
+        ("in_", "in"),
+        ("field", "field"),
+        ("facet_filter", "facet-filter"),
+        ("sort", "sort"),
+        ("limit", "limit"),
+        ("offset", "offset"),
+        ("project", "project"),
+        ("body", "body"),
+        ("outline", "outline"),
+        ("section", "section"),
+    ]
+    .into_iter()
+    .find_map(|(id, flag)| {
+        (args.value_source(id) == Some(ValueSource::CommandLine)).then(|| flag.into())
+    })
 }
 
 /// Print a failure that ends the run and return its exit code. A reader that
@@ -160,6 +212,7 @@ pub(crate) fn command_name(command: &crate::cli::Command) -> String {
         Command::Version => "version".into(),
         Command::List(_) => "list".into(),
         Command::Query(_) => "query".into(),
+        Command::Read(_) => "read".into(),
         Command::Search(_) => "search".into(),
         Command::Show(_) => "show".into(),
         Command::Browse(_) => "browse".into(),
@@ -185,5 +238,6 @@ pub(crate) fn command_name(command: &crate::cli::Command) -> String {
         Command::Verify(_) => "verify".into(),
         Command::Refresh(_) => "refresh".into(),
         Command::Docs(_) => "docs".into(),
+        Command::Render(_) => "render".into(),
     }
 }

@@ -5,3 +5,4 @@ pub mod git;
 pub mod net;
 
 pub mod git_read;
+pub mod structured;

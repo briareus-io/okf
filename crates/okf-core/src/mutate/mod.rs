@@ -1,4 +1,4 @@
-//! Lossless, self-validating writes to the bundle and ontology.
+//! Create, edit, and publish bundle content with validation and transaction recovery.
 pub mod add;
 pub mod body;
 pub mod changeset;

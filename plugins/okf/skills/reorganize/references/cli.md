@@ -27,6 +27,7 @@
 - [lint](../../../references/commands/lint.md)
 - [validate](../../../references/commands/validate.md)
 - [bundle validate](../../../references/commands/bundle-validate.md)
+- [affected](../../../references/commands/affected.md)
 
 ## mutate
 

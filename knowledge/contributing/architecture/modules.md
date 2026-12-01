@@ -92,6 +92,18 @@ sources:
   kind: git-path
 - resource: crates/okf-core/src/render/index.rs
   kind: git-path
+- resource: crates/okf-core/src/operation.rs
+  kind: git-path
+- resource: crates/okf-core/src/query/engine.rs
+  kind: git-path
+- resource: crates/okf-core/src/query/definition.rs
+  kind: git-path
+- resource: crates/okf-core/src/query/evidence/mod.rs
+  kind: git-path
+- resource: crates/okf-core/src/render/docs.rs
+  kind: git-path
+- resource: crates/okf-core/src/render/query.rs
+  kind: git-path
 ---
 # Implementation modules
 
@@ -128,7 +140,7 @@ returned after parse failures.
 
 ## check module
 
-Diagnostics. Validate enforces all three conformance rules including index/log structure and root version syntax; lint checks optional families advisorily; stale compares corrected instants and fingerprint extensions; doctor performs tolerant upgrade preflight and safe repair. The implementation composes [bundle loading](modules.md), the [model](modules.md), [fingerprinting](modules.md), the [ontology](modules.md), the [graph](modules.md), [parsing](modules.md), effect [ports](modules.md), and artifact [queries](modules.md).
+The check module implements format conformance checks, configurable lint rules, source-health checks, and doctor diagnosis and repair. Each command reports findings for the files and rules it examined.
 
 Location: `crates/okf-core/src/check`.
 
@@ -137,21 +149,23 @@ depth or finding budget stop reports an incomplete check. Index coverage checks 
 and concept-containing-directory links, honors configured exclusions, and remains read-only. Neither
 local navigation policy nor optional ontology constraints tighten portable OKF conformance.
 
-The 0.5.0 source-health contract keeps drift, absent baseline, established missing resource,
-unavailable computation, unsupported fingerprint kind, and expiry distinct. A kindless source
+Source-health checks distinguish content drift, a changed source revision, an absent baseline,
+a missing resource, an unavailable computation, an unsupported fingerprint kind, and expiry. A kindless source
 remains provenance without a fingerprint health assertion. Diagnostic display filters do not change
 examination or failure policy; configured lint severities are independent of an optional write gate.
 
 ## fingerprint module
 
-Source fingerprinting, dispatched on `SourceKind`: git-commit and git-path through effect [ports](modules.md), line-range and markdown-heading through Markdown [parsing](modules.md), and optional URL fingerprints behind a feature flag. Canonicalization normalizes line endings and whitespace so `Fingerprint` values stay stable.
+The fingerprint engine dispatches on source kind. File sources hash bytes. Line ranges and Markdown
+headings hash normalized text. Git sources use the Git port, and bundle-resource sources use the
+selected bundle context and scope. URL fingerprinting requires a network implementation from the caller.
 
 Location: `crates/okf-core/src/fingerprint`.
 
 ## graph module
 
-Builds forward and reverse adjacency from [bundle](modules.md) concepts, body links, standard
-`sources[].resource` lineage, and explicitly declared [ontology](modules.md) reference selectors.
+Builds forward and reverse adjacency from bundle concepts, body links, standard
+`sources[].resource` lineage, and explicitly declared ontology reference selectors.
 Path-looking opaque metadata does not become an edge merely because it resembles a link.
 Nested selectors retain occurrence paths; semantic kind and attribute selectors pair with the
 same list record. `links --details` exposes authored outgoing semantic occurrences without
@@ -166,19 +180,23 @@ verification events or accept changed source fingerprints.
 
 Powers [links](../../commands/links.md), [backlinks](../../commands/backlinks.md),
 [affected](../../commands/affected.md), and bounded [graph](../../commands/graph.md) rendering.
-Automatic cross-bundle moves and rewriting declared nested-reference occurrences remain deferred.
+For a [move](../../commands/mv.md), mutation code rewrites declared simple and nested references
+in the selected bundle. Cross-bundle referrers stay in their owning bundles.
 
 Location: `crates/okf-core/src/graph`.
 
 ## model module
 
-In-memory domain types with no I/O: `Concept`, `ConceptId`, the order-preserving `Frontmatter`, trust types (`Actor`, `Verified`, and `TrustTier`), source types (`Source`, `SourceKind`, and `Fingerprint`), and `Link` parsing. Link extraction consults the tool-local [ontology](modules.md) for declared reference fields. The linchpin of the crate, because everything round-trips through Frontmatter.
+The model defines concept IDs, ordered frontmatter, verification and trust, source fingerprints,
+and link parsing. These types carry authored metadata through parsing, inspection, and editing.
 
 Location: `crates/okf-core/src/model`.
 
 ## mutate module
 
-Atomic, self-validating concept writes preserve unknown YAML meaning and body text while applying init, add, edit, mv, rm, verify, and refresh. They compose [bundle](modules.md), [check](modules.md), [fingerprint](modules.md), [model](modules.md), [ontology](modules.md), [graph](modules.md), [parse](modules.md), and effect [port](modules.md) services. YAML comments and scalar presentation may normalize.
+The mutation module prepares concept and bundle changes, checks their final state, and journals
+publication and recovery. Editing preserves unknown metadata and body text outside the requested
+changes. YAML comments and scalar presentation can normalize.
 
 Location: `crates/okf-core/src/mutate`.
 
@@ -189,32 +207,25 @@ preflight without publishing authored content or lifecycle changes; coordination
 staging may be created. Meaningful writes preserve existing verification invalidation and generated
 timestamp semantics.
 
-In 0.5.0, CLI direct and changeset writers prepare a final state and publish
-through the journaled single-bundle protocol. An enabled ontology gate
+Direct CLI writes and changesets prepare a final state and publish
+through the journaled single-bundle protocol. For example, [removing a concept](../../commands/rm.md)
+checks the surviving bundle for references before publication. An enabled ontology gate
 compares new or worsened findings independently from advisory lint display.
 Baseline acquisition can produce a guarded token without an operation plan;
 it may create coordination state. Single refresh computes all required
 fingerprints before publication and leaves the concept unchanged if a
 required source fails. Recovery restores the recorded transaction state
 without treating an interrupted output stream as proof of rollback.
-The 0.5 write gate blocks with `write-gate-incomplete` when an out-of-bundle
+The write gate reports `write-gate-incomplete` when an out-of-bundle
 typed reference target cannot be checked. Explicit dependent-bundle
 examination for a shared ontology does not imply ordinary cross-bundle
 reference traversal.
 
 ## okf-cli crate
 
-The thin binary named okf. Responsible only for clap argument parsing, rendering [okf-core](modules.md) results as human text or NDJSON, and mapping results and errors to process exit codes. It holds no domain logic; every command is a thin function that parses args, calls the core, and hands the result to output.
-
-## Command surface
-
-- Meta: [schema](../../commands/schema.md), [version](../../commands/version.md), [catalog](../../commands/catalog.md)
-- Query: [list](../../commands/list.md), [search](../../commands/search.md), [show](../../commands/show.md), [browse](../../commands/browse.md), [links](../../commands/links.md), [backlinks](../../commands/backlinks.md), [graph](../../commands/graph.md), [resolve](../../commands/resolve.md), [artifact list](../../commands/artifact-list.md), [artifact resolve](../../commands/artifact-resolve.md), [artifact show](../../commands/artifact-show.md), [computation check](../../commands/computation-check.md)
-- Check: [scan](../../commands/scan.md), [source-scan](../../commands/source-scan.md), [validate](../../commands/validate.md), [lint](../../commands/lint.md), [stale](../../commands/stale.md), [affected](../../commands/affected.md), [diff](../../commands/diff.md), [stats](../../commands/stats.md), [doctor](../../commands/doctor.md)
-- Mutate: [artifact put](../../commands/artifact-put.md), [init](../../commands/init.md), [add](../../commands/add.md), [edit](../../commands/edit.md), [mv](../../commands/mv.md), [rm](../../commands/rm.md), [verify](../../commands/verify.md), [refresh](../../commands/refresh.md), [ontology add](../../commands/ontology-add.md), [ontology update](../../commands/ontology-update.md), [ontology remove](../../commands/ontology-remove.md), [ontology apply](../../commands/ontology-apply.md), [field-type add](../../commands/ontology-field-type-add.md), [field-type update](../../commands/ontology-field-type-update.md), [field-type remove](../../commands/ontology-field-type-remove.md)
-- Ontology queries: [ontology list](../../commands/ontology-list.md), [ontology show](../../commands/ontology-show.md)
-- Render: [docs](../../commands/docs.md)
-- Guarded baseline: [changeset digest](../../commands/changeset-digest.md)
+The CLI parses arguments, resolves command inputs, coordinates core operations, renders results,
+and maps outcomes to process exits. [Version](../../commands/version.md) and [schema](../../commands/schema.md)
+expose the executable’s capabilities. The [command index](../../commands/index.md) covers the full interface.
 
 Location: `crates/okf-cli`.
 
@@ -236,7 +247,10 @@ namespaces explicit context.
 
 ## okf-core crate
 
-The deterministic core library. Its public module map comprises [bundle](modules.md), [check](modules.md), [fingerprint](modules.md), [graph](modules.md), [model](modules.md), [mutate](modules.md), [ontology](modules.md), [output](modules.md), [parse](modules.md), [ports](modules.md), [query](modules.md), and [render](modules.md). It takes no argv and writes no stdout; it exposes typed results that the CLI renders. This is the brain half of the hands-vs-brain split.
+The core library exposes typed bundle, query, graph, validation, rendering, and mutation services.
+The `operation` module defines command groups, write capabilities, and output record families shared
+by schema discovery and manifest interpretation. The `error` module carries failure reasons and
+exit classes to adapters.
 
 Location: `crates/okf-core`.
 
@@ -296,7 +310,10 @@ snapshot inspection does not acquire missing material or authorize execution.
 
 ## query module
 
-Read-only lookups: browse reads or synthesizes structural directory indexes through [render](modules.md); search/list/show retrieve concepts from a [bundle](modules.md); artifact commands safely resolve path-valued resources; computation check inspects contracts without execution; and stats/diff compose [check](modules.md), [graph](modules.md), [model](modules.md), [ontology](modules.md), [parse](modules.md), and effect [port](modules.md) services.
+This module implements browsing, concept and artifact reads, graph resolution, inspection of
+computation declarations, and structured queries. The context compiler’s `definition` module
+validates authored queries, `engine` evaluates them in an owned read session, and `evidence`
+validates result artifacts and compares baselines. See the [context compiler design](../design/context-compiler.md).
 
 Location: `crates/okf-core/src/query`.
 
@@ -312,6 +329,9 @@ from unavailable Git material.
 
 ## render module
 
-Derived output artifacts: progressive-disclosure index.md generation and the optional html/md/pdf/graphml/obsidian document renderers behind feature flags. Rendering composes [bundle](modules.md), [check](modules.md), [model](modules.md), [graph](modules.md), [ontology](modules.md), and [parse](modules.md) services.
+The render module writes navigation indexes and exports bundle documentation as Markdown, HTML,
+GraphML, or Obsidian Markdown. PDF requests return an unsupported-format error. Separately,
+`render::query` formats an acquired query result from captured evidence. The CLI exposes agent
+and Markdown output through [okf render](../../commands/render.md).
 
 Location: `crates/okf-core/src/render`.

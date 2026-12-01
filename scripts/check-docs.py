@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import runpy
 import shlex
+import shutil
 import subprocess
 import tempfile
 from doc_examples import run_guide
@@ -48,7 +49,7 @@ def prose(path):
 
 
 def anchors(path):
-    result = set()
+    result = set(re.findall(r'<a id="([a-z0-9-]+)"></a>', prose(path)))
     counts = collections.Counter()
     for heading in re.findall(r"^#{1,6}\s+(.+?)\s*#*\s*$", prose(path), re.M):
         slug = re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-")
@@ -155,9 +156,52 @@ def check_feedback_guide(directory):
         feedback(command)
 
 
+def check_compiler_guide(directory):
+    def exercise(args, cwd):
+        expired = "2027-12-01T00:00:00Z" in args
+        output = run(*args, cwd=cwd, expected=1 if expired else 0)
+        if args[0] == "query" and "--format" in args:
+            assert output.startswith("# Query result") and "Satisfaction passed" in output
+        elif args[0] in ("query", "read"):
+            rows = [json.loads(line) for line in output.splitlines()]
+            assert rows[-1]["kind"] == "operation-complete"
+            result = next(row["result"] for row in rows if row["kind"] == "query-result")
+            if args[0] == "read":
+                (cwd / "readings.ndjson").write_text(output)
+                assert [row["status"] for row in result["request_outcomes"]] == ["acquired", "acquired", "failed"]
+            elif expired:
+                assert result["outcome"]["acquisition"] == "complete"
+                assert result["outcome"]["satisfaction"] == "failed"
+                assert any(r["rule"] == "current-review-evidence" and r["status"] == "failed"
+                           for r in result["requirements"])
+            elif "--expect" in args:
+                assert result["baseline_comparison"]["status"] == "matched"
+            else:
+                assert result["outcome"]["satisfaction"] == "passed"
+                (cwd / "result.ndjson").write_text(output)
+        if args[0] == "render" and "@readings.ndjson" in args:
+            assert output.startswith("# Query result")
+            assert "Acquisition partial · Satisfaction passed" in output
+        elif args[0] == "render":
+            assert "All steps below require the upstream valve to be closed" in output
+            assert "If the meter has never been disconnected" in output
+        return output
+
+    run_guide(BUNDLE / "guides/compile-context.md", directory, exercise)
+
+
 def check_examples():
     with tempfile.TemporaryDirectory(prefix="okf-docs-") as tmp:
         tmp = Path(tmp)
+        # Run the user-facing commands against fresh copies of the published example workspaces.
+        for guide, target in [
+            ("query-structured-records", "structured"), ("save-and-run-queries", "saved"),
+            ("reorganize-a-bundle", "move"), ("maintain-source-backed-knowledge", "maintenance"),
+            ("work-with-multiple-bundles", "catalog"), ("customize-a-bundle", "customization"),
+            ("context-compiler", "compiler"),
+        ]:
+            shutil.copytree(BUNDLE / ".okf-bundle/examples" / guide, tmp / target)
+        check_compiler_guide(tmp / "compiler")
         model_root = tmp / "model"
         model = run_guide(BUNDLE / "guides/model-your-knowledge.md", model_root,
                           run_cli)
@@ -319,11 +363,27 @@ def check_bundle():
 
     schema = [json.loads(line) for line in run("schema").splitlines()]
     commands = {row["name"].replace(" ", "-"): row for row in schema if row.get("kind") == "command"}
+    by_invocation = {tuple(command["name"].split()): command for command in commands.values()}
     authored = {row["id"].split("/")[-1]: row for row in records("list", BUNDLE, "--type", "Command", "--full-scan") if row.get("type") == "Command"}
     assert commands.keys() == authored.keys(), "Command pages differ from the schema"
     for name, command in commands.items():
+        for arg in command["args"]:
+            assert (arg.get("help") or "").strip(), f"{name}: missing help for {arg['name']}"
         assert authored[name]["group"] == command["group"], name
         assert authored[name]["mutates"] == command["mutates"], name
+        page = (BUNDLE / "commands" / f"{name}.md").read_text()
+        assert "\n## Arguments\n" in page, name
+        # Worked invocations may appear beside a mode or an outcome, as well as in an Example section.
+        for block in re.findall(r"^```sh\n(.*?)^```$", page, re.M | re.S):
+            for line in block.replace("\\\n", " ").splitlines():
+                words = shlex.split(line)
+                assert words and words[0] == "okf", f"{name}: expected a direct okf invocation: {line}"
+                invoked = next((by_invocation[prefix] for end in range(len(words), 1, -1)
+                                if (prefix := tuple(words[1:end])) in by_invocation), None)
+                assert invoked, f"{name}: unknown command in {line}"
+                flags = {arg["name"] for arg in invoked["args"]}
+                flags.update(flag for flag, enabled in invoked["supported_globals"].items() if enabled)
+                assert all(word[2:] in flags for word in words if word.startswith("--")), line
 
     inventory = records("list", BUNDLE, "--full-scan")
     for row in inventory:
@@ -343,6 +403,10 @@ def check_bundle():
     assert all(row.get("mutates") is True for row in preset_writers if row.get("type") == "Command")
     guide_users = records("backlinks", "commands/refresh", BUNDLE, "--preset", "guides-using-command")
     assert "/guides/maintain-source-backed-knowledge" in json.dumps(guide_users)
+    editing = records("bundle", "context", BUNDLE, "--operation", "edit")
+    assert any(row["kind"] == "guidance" and row.get("id") == "author-command-documentation"
+               and row.get("content") == "full" and row.get("instruction_role") == "task-guidance"
+               for row in editing), "Command authoring guidance was not delivered"
     workflow = records("bundle", "context", BUNDLE, "--workflow", "check-documentation")
     assert any(row.get("kind") == "workflow" and row.get("selected") is True for row in workflow)
     writers = records("search", BUNDLE, "--type", "Command", "--facet-filter", "mutates=true", "--full-scan")

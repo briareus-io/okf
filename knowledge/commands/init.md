@@ -16,17 +16,24 @@ last_modified: 2026-10-04T20:39:29Z
 Creates a new empty OKF bundle: base structure plus a starter ontology.yaml. Does not invent
 concepts.
 
+To start a bundle in a new directory, run the following from its parent directory.
+
+```sh
+okf init product-knowledge --title 'Product knowledge'
+```
+
+The command prints the bundle location and the paths it wrote. Open
+`product-knowledge/index.md` to edit the titled landing page. The starter
+ontology is in `product-knowledge/ontology.yaml`. To create the first concept,
+use [okf add](./add.md).
+
 ## Arguments
 
 | Argument | Type | Required | Description |
 |----------|------|----------|-------------|
-| `<bundle>` | positional | no | Bundle directory to create (explicit, then $OKF_BUNDLE, nearest okf.toml, or current directory) |
+| `<bundle>` | positional | no | Bundle directory to create |
 | `--title <value>` | string | no | Title for the scaffolded root `index.md` |
-| `--no-index` | bool | no | Do not scaffold a root `index.md` (default: `false`) |
-| `--no-ontology` | bool | no | Do not scaffold an `ontology.yaml` (default: `false`) |
+| `--no-index` | flag | no | Do not scaffold a root `index.md` |
+| `--no-ontology` | flag | no | Do not scaffold an `ontology.yaml` |
 
-Global `--json` requests NDJSON. The optional trailing `bundle` positional is a path; `--bundle-id` selects a catalog identity. Selection uses explicit path or ID, `$OKF_BUNDLE` (path), registered containing bundle, configured default, sole catalog entry, then uncataloged cwd. Selection and examination scope are separate.
-
-Output stream: `change`.
-
-Supported global options: `--bundle-id`, `--catalog`, `--guidance`, `--json`.
+[Global options and command support](../reference/cli-contracts.md#options-for-init)

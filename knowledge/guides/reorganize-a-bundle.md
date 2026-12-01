@@ -19,49 +19,13 @@ sources:
 
 Suppose `plans/current` is the maintained plan and `plans/obsolete` is ready to retire. A consumer still links to the obsolete plan. Move the maintained plan to its new name, redirect the consumer, and remove the obsolete plan in one reviewed changeset.
 
-## Create the starting records
+The link in `notes/consumer` currently points to `../plans/obsolete.md`. After the change it should
+point to `../plans/revised.md` and still resolve. Renaming the maintained plan alone would leave the
+consumer pointing to the retired record.
 
-In an empty working directory, initialize a bundle.
-
-```sh
-okf init bundle
-```
-
-The starting bundle contains two plans and one note. Save each example under the indicated
-path, creating its parent directory if needed.
-
-**File: `bundle/plans/current.md`**
-
-```markdown
----
-type: Note
-title: Current plan
-description: The current plan
----
-The maintained plan.
-```
-
-**File: `bundle/plans/obsolete.md`**
-
-```markdown
----
-type: Note
-title: Obsolete plan
-description: A superseded plan
----
-The old plan.
-```
-
-**File: `bundle/notes/consumer.md`**
-
-```markdown
----
-type: Note
-title: Plan consumer
-description: A plan dependency
----
-[Plan](../plans/obsolete.md)
-```
+Use a disposable copy of the
+[starting bundle](../.okf-bundle/examples/reorganize-a-bundle/README.md), and run the commands from
+the directory containing `bundle`.
 
 ## Describe and preview the changes
 

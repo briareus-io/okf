@@ -12,20 +12,23 @@ Reads bounded support material without executing it.
 See the [bundle customization guide](../guides/customize-a-bundle.md) and
 [remote dependency guide](../guides/remote-dependencies.md) for selection, guidance, and access boundaries.
 
+Find the resource path in the first column of
+[okf bundle resource list](./bundle-resource-list.md). Pass that path first and
+the same bundle directory second. The command prints the resource text.
+
 ## Arguments
 
 | Argument | Type | Required | Description |
 |----------|------|----------|-------------|
-| `<resource>` | positional | yes | — |
-| `<bundle>` | positional | no | — |
-| `--max-bytes <value>` | int | no |  (default: `65536`) |
-| `--lines <value>` | string | no | — |
+| `<resource>` | positional | yes | Bundle-relative path to okf-bundle.yaml or a file under .okf-bundle/ |
+| `<bundle>` | positional | no | Path to the bundle directory. Omit to use the selected bundle |
+| `--max-bytes <value>` | int | no | Read at most this many bytes from the start of the file, before selecting lines. Larger resources are marked truncated (default: `65536`) |
+| `--lines <value>` | string | no | Show an inclusive, one-based line range from the text read, e.g. 3:7 |
 
-Global `--json` requests NDJSON. The optional trailing `bundle` positional is a path; `--bundle-id` selects a catalog identity. Selection uses explicit path or ID, `$OKF_BUNDLE` (path), registered containing bundle, configured default, sole catalog entry, then uncataloged cwd. Selection and examination scope are separate.
+[Global options and command support](../reference/cli-contracts.md#options-for-bundle-resource-show)
 
-Output stream: `bundle-resource`.
+## Example
 
-Supported global options: `--bundle-id`, `--bundle-revision`, `--catalog`, `--context`, `--guidance`, `--json`, `--revision`, `--selection`, `--workspace-revision`.
-
-Support files are excluded from ordinary knowledge discovery. Explicit inspection is bounded,
-preserves containment, and never executes scripts or treats support Markdown as concepts.
+```sh
+okf bundle resource show .okf-bundle/workflows/check-documentation.md knowledge
+```

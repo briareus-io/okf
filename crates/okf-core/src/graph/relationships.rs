@@ -10,6 +10,7 @@ use crate::{
 };
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use yaml_serde::Value;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -121,11 +122,12 @@ pub fn validate_relationships(ontology: &Ontology) -> Result<()> {
     }
     Ok(())
 }
-fn paired<'a>(selected: &'a [Occurrence<'a>], indices: &[usize]) -> Option<&'a Value> {
-    selected
-        .iter()
-        .find(|o| o.indices == indices)
-        .map(|o| o.value)
+fn by_indices(occurrences: Vec<Occurrence<'_>>) -> BTreeMap<Vec<usize>, &Value> {
+    let mut values = BTreeMap::new();
+    for occurrence in occurrences {
+        values.entry(occurrence.indices).or_insert(occurrence.value);
+    }
+    values
 }
 pub fn relationships(concept: &Concept, ontology: &Ontology) -> Vec<Relationship> {
     let Some(ct) = concept
@@ -150,11 +152,15 @@ pub fn relationships(concept: &Concept, ontology: &Ontology) -> Vec<Relationship
             .kind_selector
             .as_deref()
             .and_then(|s| Selector::parse(s).ok())
-            .map(|s| s.select(&root));
+            .map(|s| by_indices(s.select(&root).leaves));
         let attrs: Vec<_> = rule
             .attributes
             .iter()
-            .filter_map(|(k, s)| Selector::parse(s).ok().map(|s| (k, s.select(&root))))
+            .filter_map(|(k, s)| {
+                Selector::parse(s)
+                    .ok()
+                    .map(|s| (k, by_indices(s.select(&root).leaves)))
+            })
             .collect();
         for occurrence in selected.leaves {
             let targets: Vec<(&Value, String, Vec<usize>)> = if reference.selector.is_none() {
@@ -184,7 +190,7 @@ pub fn relationships(concept: &Concept, ontology: &Ontology) -> Vec<Relationship
                 let kind = rule.kind.clone().or_else(|| {
                     kinds
                         .as_ref()
-                        .and_then(|s| paired(&s.leaves, &indices))
+                        .and_then(|s| s.get(&indices).copied())
                         .and_then(Value::as_str)
                         .map(str::to_owned)
                 });
@@ -196,7 +202,9 @@ pub fn relationships(concept: &Concept, ontology: &Ontology) -> Vec<Relationship
                 let attributes = attrs
                     .iter()
                     .filter_map(|(name, s)| {
-                        paired(&s.leaves, &indices).map(|v| ((*name).clone(), v.clone()))
+                        s.get(&indices)
+                            .copied()
+                            .map(|v| ((*name).clone(), v.clone()))
                     })
                     .collect();
                 out.push(Relationship {

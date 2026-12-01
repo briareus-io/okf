@@ -40,6 +40,16 @@ hops for uses of the old name. Manifest validation checks predicate syntax. Run 
 queries against known related concepts to detect a renamed value that now silently yields
 zero matches. Preserve the manifest unless updating it is part of the task.
 
+For a versioned saved query, include list and search preset starts, branches,
+projections, selections, and requirements in that impact review. Describe types, reusable
+field types, reference rules, and named relationships where their purpose or applicability
+matters to authors. Define tag predicates and graph relationships using their declared
+semantics. Qualify cross-bundle types and use each target bundle's own ontology. Make required
+presence, positive count, and treatment of unknown membership explicit in query requirements.
+Use operation-scoped guidance to explain domain interpretation and workflow `uses_queries` to
+surface the query declarations. Inspect dependencies with `okf bundle context <bundle>
+--operation query --format agent` before explicitly testing any saved query.
+
 ## Workflow
 
 1. Select the bundle and inspect its effective ontology path/settings before authoring; a configured

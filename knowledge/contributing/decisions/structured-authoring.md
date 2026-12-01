@@ -37,7 +37,8 @@ Reusable field types replace whole definitions. Dependent bulk changes and expli
 validate the final ontology before writing once, avoiding order-dependent intermediate schemas.
 
 Strict input parsing rejects ambiguous duplicate/non-string keys, multiple documents, tags, aliases
-and merge keys. Only one input may consume stdin. Dry-run uses the same preflight without writes.
+and merge keys. Only one input may consume stdin. Dry-run performs the publication preflight and can create
+coordination files while leaving authored content intact.
 Presentation can normalize; preserved meaning is distinct from exact byte preservation. Concept
 lifecycle consequences remain those of meaningful edits; schema validity is advisory and neither
 establishes verification nor proves relationship acceptance.
@@ -49,8 +50,8 @@ ambiguous.
 
 ## Consequences
 
-The explicit limits are part of the contract. Inspect incomplete or unavailable evidence rather than
-treating it as a successful empty result.
+Use an object path for a nested mapping. For a list edit, identify the concrete element and
+include a patch test if its index depends on the current document.
 
 ## Reconsider when
 

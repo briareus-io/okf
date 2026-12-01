@@ -68,7 +68,7 @@ fn main() {
         }
         Some("install") => {
             eprintln!(
-                "OKF CLI/plugin 0.6.12 adds concise bundle context and shared instruction delivery. Upgrade readers before declaring workflow uses_queries, and update context consumers to resolve instructions_ref. The plugin requires CLI >=0.6.8, <0.7.0. Review releases/0.6.12.md and knowledge/reference/migrations/0.6.0.md before installing."
+                "BREAKING CHANGE: The 0.7 plugin requires stable CLI >=0.7.0, <0.8.0. Upgrade all shared-bundle readers before adopting manifest v2. See knowledge/reference/migrations/0.7.0.md."
             );
             if local_signing::enabled() {
                 let install_root = local_signing::install_root(&root);
@@ -143,12 +143,33 @@ fn run_docs(check: bool) {
 
     artifacts.push(feedback_template(&root));
     // The plugin ships shared command and record pages. Each skill indexes its workflow subset.
-    let contracts = shared_contracts(header);
+    let support = global_option_support(&commands);
+    let contracts = shared_contracts(header, &support);
     let plugin_refs = root.join("plugins/okf/references");
+    let manual_contracts =
+        std::fs::read_to_string(root.join("knowledge/reference/command-contracts.md"))
+            .expect("manual command contracts");
+    let changeset_section = manual_contracts
+        .split_once("## Preview and apply coordinated changes\n")
+        .expect("changeset contract heading")
+        .1
+        .trim_start();
+    let (input, operations) = changeset_section
+        .split_once("\n\n")
+        .expect("changeset input");
+    let table = operations
+        .lines()
+        .take_while(|line| line.starts_with('|'))
+        .collect::<Vec<_>>();
+    assert!(table.len() > 2, "changeset operation table");
+    artifacts.push((
+        plugin_refs.join("changeset-input.md"),
+        format!("# Changeset input\n\n{input}\n\n{}\n", table.join("\n")),
+    ));
     let global_args = args_table(&serde_json::json!({"args": header["global_args"]}));
     artifacts.push((
         plugin_refs.join("globals.md"),
-        format!("# Global CLI arguments\n\n{global_args}\n\n[Bundle selection, scope, and completion](bundle-context.md)\n"),
+        format!("# Global CLI arguments\n\n{global_args}\n\n{support}\n[Bundle selection, scope, and completion](bundle-context.md)\n"),
     ));
     let shapes = header["output_records"]
         .as_object()
@@ -214,85 +235,74 @@ fn run_docs(check: bool) {
             .collect::<Vec<_>>()
             .join("\n");
         let body = format!("---\n{frontmatter}\n---\n{prose}");
-        let has_bundle = cmd["args"]
-            .as_array()
-            .is_some_and(|args| args.iter().any(|arg| arg["name"] == "bundle"));
-        let invocation_note = if cmd["name"] == "schema" {
-            "This command is always NDJSON; `--json` is accepted but unnecessary."
-        } else if cmd["name"] == "query" {
-            "Use `--bundle <path>` or `--bundle-id <id>` to select the primary bundle. Global `--json` requests NDJSON."
-        } else if cmd["name"] == "format" {
-            "Global `--json` requests NDJSON. `--bundle <path>` selects a directory; the optional \
-             positional is a concept ID, not a bundle path. `--bundle-id` selects a catalog identity. \
-             Without either selector, normal bundle-context resolution applies."
-        } else if has_bundle {
-            "Global `--json` requests NDJSON. The optional trailing `bundle` positional is a path; \
-             `--bundle-id` selects a catalog identity. Selection uses explicit path or ID, `$OKF_BUNDLE` (path), registered containing bundle, configured \
-             default, sole catalog entry, then uncataloged cwd. Selection and examination scope are separate."
-        } else {
-            "Global `--json` requests NDJSON."
-        };
-        let globals = cmd["supported_globals"]
-            .as_object()
-            .expect("command globals")
-            .iter()
-            .filter(|(_, enabled)| enabled.as_bool() == Some(true))
-            .map(|(name, _)| format!("`--{name}`"))
-            .collect::<Vec<_>>()
-            .join(", ");
-        let block = format!(
-            "{}\n\n{}\n\nOutput stream: `{}`.\n\nSupported global options: {}.\n\n{}",
-            args_table(cmd),
-            invocation_note,
-            cmd["output"]["stream"].as_str().unwrap_or(""),
-            globals,
-            command_guidance(cmd["name"].as_str().unwrap_or("")),
-        );
         let name = cmd["name"].as_str().unwrap();
         let example = command_example(name);
-        let record_links = cmd["output"]["stream"]
-            .as_str()
-            .unwrap()
-            .split(',')
-            .filter(|kind| shapes.contains_key(*kind))
-            .map(|kind| format!("[{kind}](../records/{kind}.md)"))
-            .collect::<Vec<_>>();
         let mut card = format!(
             "# okf {name}\n\n{}\n\n```sh\nokf {name} {example}\n```\n\n",
             cmd["summary"].as_str().unwrap_or("")
         );
-        if let Some(modes) = cmd["output"]["stream_when"].as_object() {
-            card.push_str("| JSON mode | Payload |\n|---|---|\n");
+        let _ = writeln!(card, "{}\n", args_table(cmd));
+        card.push_str("## JSON output\n\n");
+        let stream = cmd["output"]["stream"].as_str().expect("record kinds");
+        let record = |kind: &str| {
+            if shapes.contains_key(kind) {
+                format!("[{kind}](../records/{kind}.md)")
+            } else {
+                format!("`{kind}`")
+            }
+        };
+        if name == "query" {
+            card.push_str("| Query definition | Possible records |\n| --- | --- |\n");
+            for (mode, payload) in [
+                ("Version 2", "query-result"),
+                ("Unversioned", "saved-query-summary"),
+            ] {
+                let _ = writeln!(card, "| {mode} | {} |", record(payload));
+            }
+            let related = stream
+                .split(',')
+                .filter(|kind| !matches!(*kind, "query-result" | "saved-query-summary"))
+                .map(record)
+                .collect::<Vec<_>>()
+                .join(", ");
+            let _ = writeln!(
+                card,
+                "\nDepending on the query and scope, the stream can also carry {related}."
+            );
+            card.push('\n');
+        } else if let Some(modes) = cmd["output"]["stream_when"].as_object() {
+            card.push_str("| Mode | Record |\n| --- | --- |\n");
             for (mode, kind) in modes {
-                let _ = writeln!(card, "| `{mode}` | `{}` |", kind.as_str().unwrap());
+                let _ = writeln!(card, "| `{mode}` | {} |", record(kind.as_str().unwrap()));
             }
             card.push('\n');
+        } else {
+            let kinds = stream.split(',').map(record).collect::<Vec<_>>().join(", ");
+            let _ = writeln!(card, "{kinds}\n");
         }
-        let _ = writeln!(
-            card,
-            "{}\n\nOutput stream: `{}`.\n",
-            args_table(cmd),
-            cmd["output"]["stream"].as_str().unwrap()
-        );
         if !cmd["stream_contract"].is_null() {
             card.push_str("NDJSON starts with [operation-start](../records/operation-start.md) and ends with [operation-complete](../records/operation-complete.md). Check the trailer and process exit.\n\n");
         }
         if name == "ontology field-type update" {
             card.push_str("Read the [current field type](ontology-field-type-show.md). Copy its authored definition into `money-proposed.yaml`, preserve its base or extends and other constraints, then change the intended bound.\n\n");
         }
-        if !record_links.is_empty() {
-            let _ = writeln!(card, "Record shapes: {}.\n", record_links.join(", "));
-        }
         let _ = writeln!(
             card,
-            "[Global options](../globals.md) supported here: {globals}.\n\n{}",
+            "[Global options and command support](../globals.md#options-for-{stem})\n\n{}",
             command_guidance(name)
         );
+        if matches!(name, "artifact resolve" | "artifact show" | "doctor") {
+            card.push_str("\n[Path bases and repository sources](../bundle-context.md#path-bases-and-repository-sources)\n");
+        }
         artifacts.push((
             plugin_refs.join("commands").join(format!("{stem}.md")),
             card,
         ));
-        artifacts.push((path, replace_section(&body, "Arguments", &block)));
+        let body = body.replace(
+            "cli-contracts.md#global-arguments)",
+            &format!("cli-contracts.md#options-for-{stem})"),
+        );
+        artifacts.push((path, replace_argument_table(&body, &args_table(cmd))));
     }
 
     // Generated bundle pages follow the same presentation policy as authored pages.
@@ -452,16 +462,35 @@ fn arg_type(a: &Value) -> String {
     if a["kind"] == "positional" {
         "positional".into()
     } else {
-        a["type"].as_str().unwrap_or("string").into()
+        match a["type"].as_str() {
+            Some("list<string>") => "repeatable text".into(),
+            Some("bool") => "flag".into(),
+            Some(other) => other.into(),
+            None => "string".into(),
+        }
     }
 }
 
 fn arg_desc(a: &Value) -> String {
     let mut d = a["help"].as_str().unwrap_or("").trim().to_string();
+    if let Some(choices) = a["possible_values"].as_array() {
+        let values = choices.iter().filter_map(Value::as_str).collect::<Vec<_>>();
+        let words = d
+            .split(|ch: char| !ch.is_alphanumeric() && ch != '-')
+            .collect::<Vec<_>>();
+        if values.iter().any(|value| !words.contains(value)) {
+            let choices = values
+                .iter()
+                .map(|value| format!("`{value}`"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let _ = write!(d, ". Choices: {choices}");
+        }
+    }
     let default = match &a["default"] {
         Value::String(value) if !value.is_empty() => Some(value.clone()),
         Value::Number(value) => Some(value.to_string()),
-        Value::Bool(value) => Some(value.to_string()),
+        Value::Bool(true) => Some("true".to_owned()),
         Value::Array(values) if !values.is_empty() => Some(
             values
                 .iter()
@@ -478,7 +507,31 @@ fn arg_desc(a: &Value) -> String {
 }
 
 fn args_table(cmd: &Value) -> String {
-    let args = cmd["args"].as_array().cloned().unwrap_or_default();
+    let mut args = cmd["args"].as_array().cloned().unwrap_or_default();
+    if matches!(cmd["name"].as_str(), Some("list" | "search")) {
+        args.sort_by_key(|arg| {
+            let name = arg["name"].as_str().unwrap();
+            if name.starts_with("expand")
+                || matches!(name, "target-field" | "max-related" | "max-edges")
+            {
+                3
+            } else if matches!(name, "preset" | "clear-filter") {
+                2
+            } else if arg["kind"] == "positional" {
+                0
+            } else {
+                1
+            }
+        });
+    }
+    if cmd["name"] == "ontology add" {
+        args.retain(|arg| {
+            !matches!(
+                arg["name"].as_str(),
+                Some("remove-field" | "remove-ref" | "remove-relationship")
+            )
+        });
+    }
     if args.is_empty() {
         return "_No arguments._".into();
     }
@@ -503,7 +556,39 @@ fn args_table(cmd: &Value) -> String {
     rows.join("\n")
 }
 
-fn shared_contracts(header: &Value) -> String {
+fn global_option_support(commands: &[&Value]) -> String {
+    let mut groups = std::collections::BTreeMap::<Vec<String>, Vec<String>>::new();
+    for cmd in commands {
+        let options = cmd["supported_globals"]
+            .as_object()
+            .expect("command globals")
+            .iter()
+            .filter(|(_, enabled)| enabled.as_bool() == Some(true))
+            .map(|(name, _)| format!("`--{name}`"))
+            .collect();
+        groups
+            .entry(options)
+            .or_default()
+            .push(cmd["name"].as_str().unwrap().to_owned());
+    }
+    let mut out = String::from(
+        "### Command support\n\nCommands in the same row accept the same global options.\n\n| Commands | Accepted global options |\n| --- | --- |\n",
+    );
+    for (options, mut names) in groups {
+        names.sort();
+        let labels = names
+            .iter()
+            .map(|name| {
+                let stem = name.replace(' ', "-");
+                format!("<a id=\"options-for-{stem}\"></a>`{name}`")
+            })
+            .collect::<Vec<_>>();
+        let _ = writeln!(out, "| {} | {} |", labels.join(", "), options.join(", "));
+    }
+    out
+}
+
+fn shared_contracts(header: &Value, support: &str) -> String {
     let mut out = format!(
         "# CLI globals and record contracts\n\nGenerated from `okf schema` for CLI {}. See the [command index](../commands/index.md) for individual arguments and [command contracts](command-contracts.md) for shared behavior.\n\n",
         header["tool_version"].as_str().unwrap()
@@ -518,8 +603,8 @@ fn shared_contracts(header: &Value) -> String {
          Exit codes: 0 means success under the selected failure threshold, not necessarily no \
          findings; 1 means findings or an unsuccessful resolution; 2 means usage errors; \
          3 means environment/I/O/YAML errors; 4 means an internal error. Inspect findings even with \
-         `--fail-on never`. NDJSON is one record per line, not a JSON array. In CLI 0.6, \
-         JSON operations begin with `operation-start` and normally end with `operation-complete`; \
+         `--fail-on never`. NDJSON is one record per line, not a JSON array. \
+         Except for `schema` and `version`, parsed JSON commands begin with `operation-start` and normally end with `operation-complete`; \
          require the terminal record and check the actual exit before accepting a complete result. \
          A successful bounded read may still report partial examination or matching. Preview and \
          dry-run operations do not publish authored content but may create coordination state.\n\n",
@@ -529,14 +614,15 @@ fn shared_contracts(header: &Value) -> String {
     out.push_str(&args_table(
         &serde_json::json!({"args": header["global_args"]}),
     ));
-    out.push_str("\n\nScope defaults to the selected bundle. Each command advertises its supported scope, snapshot, \
-        catalog, and guidance options below; unsupported options are errors. Catalog registration does \
-        not authorize traversal. Explicit historical inspection never acquires objects or accepts a new lock. \
-        Scope and effective settings are interpretation context, not authored concept metadata.\n\n");
+    out.push_str("\n\n");
+    out.push_str(support);
+    out.push('\n');
     if let Some(contracts) = header["output_records"].as_object() {
-        out.push_str("## Extension record contracts\n\n```json\n");
-        out.push_str(&serde_json::to_string_pretty(contracts).unwrap());
-        out.push_str("\n```\n");
+        out.push_str("## Extension record contracts\n\nFind the record kind in the command’s JSON output, then look up its fields below. Run `okf schema` to read the complete machine-readable dictionary.\n");
+        for (kind, fields) in contracts {
+            let shape = serde_json::to_string_pretty(fields).unwrap();
+            let _ = writeln!(out, "\n### {kind}\n\n```json\n{shape}\n```");
+        }
     }
     out
 }
@@ -574,9 +660,13 @@ fn command_example(name: &str) -> &'static str {
         "ontology field-type show" => "money knowledge --json",
         "ontology field-type remove" => "money knowledge --dry-run",
         "ontology apply" => {
-            "knowledge --from '{field_types: {money: {base: int, min: 0}}}' --dry-run"
+            "knowledge --from '{field_types: {money: {base: int, min: 0}}, concepts: {Invoice: {fields: {total: {type: money}}}}}' --dry-run"
         }
         "query" => "triage-notes features/export --bundle-id acme.product --project owner --json",
+        "read" => {
+            "knowledge --from '{request_version: 1, reads: [{key: review, id: /policies/review, body: true}]}' --json"
+        }
+        "render" => "--from @result.ndjson --format md",
         "show" => "policies/review knowledge --lines 1:5 --json",
         "search" => {
             "--bundle-id acme.a --scope-bundle acme.b --type Policy --sort id --full-scan --limit 10 --json"
@@ -602,7 +692,7 @@ fn command_example(name: &str) -> &'static str {
         "source-scan" => "src",
         "affected" => "knowledge --changed policies/review",
         "diff" => "HEAD knowledge",
-        "computation check" => "computations/report knowledge",
+        "computation check" => "computations/monthly-total knowledge --json",
         "changeset plan" => "knowledge --from @changes.yaml",
         "changeset apply" => "knowledge --from @changes.yaml --dry-run",
         "add" => "policies/review knowledge --type Policy --title Review --dry-run",
@@ -634,6 +724,12 @@ fn command_example(name: &str) -> &'static str {
 /// observable behavior that cannot be inferred from the argument table.
 fn command_guidance(name: &str) -> &'static str {
     match name {
+        "read" => {
+            "Each request has a unique key and selects a body, a full heading-title path, metadata fields, or text plus metadata. Repeated selectors share passage bytes and retain their distinct outcomes. Named bundles must be in scope. Load guidance for both read and show. Preserve the result and trailer when a required row fails."
+        }
+        "render" => {
+            "Provide a complete stream v2 acquisition from read or query. The artifact preserves the original evaluation outcome. Successful rendering can include unresolved or failed requirements. Original bundles and ambient configuration are unused."
+        }
         "learn enable" => {
             "Type enable at the terminal prompt to begin counting qualifying outcomes across checkouts."
         }
@@ -662,14 +758,14 @@ fn command_guidance(name: &str) -> &'static str {
             Load normal bundle context after recovery and retain --expect for guarded changeset publication."
         }
         "bundle context" => {
-            "Batch known operations in the initial request to load global and mandatory scoped instructions together. \
-            Within each bundle, a shared instruction file is delivered once. Later records carry content=shared and instructions_ref identifying the earlier record by kind and id. Each record retains its own instruction_role. Reference-tier rules expand with --rule; --all and historical context are inspection only. \
-            --format agent delivers concise rules, workflow resources and declared outputs, labels inspected bodies, lists available rules and workflows, and reports scope completion. Agent and compact context include definitions from the selected workflows' uses_queries lists. --operation query includes every saved query. For structured compact settings, replace --format agent with --settings-detail compact --json. Use full JSON for workflow input schemas, including enum choices. Run --check-token separately. \
-            --settings-detail compact explicitly projects settings; full JSON remains the default. --stats reports delivered instruction bytes. \
-            --token emits a stateless receipt after delivery; pass it with --context (or @file) on covered commands, or check with --check-token. \
+            "## Load instructions\n\nBatch known operations in the initial request to load global and mandatory scoped instructions together. \
+            Within each bundle, a shared instruction file is delivered once. Later records carry content=shared and instructions_ref identifying the earlier record by kind and id. Each record retains its own instruction_role. Reference-tier rules expand with --rule; --all and historical context are inspection only.\n\n\
+            ## Choose a representation\n\n--format agent delivers concise rules, workflow resources and declared outputs, labels inspected bodies, lists available rules and workflows, and reports scope completion. Agent and compact context include definitions from the selected workflows' uses_queries lists. --operation query includes every saved query. For structured compact settings, replace --format agent with --settings-detail compact --json. Use full JSON for workflow input schemas, including enum choices. Run --check-token separately. \
+            --settings-detail compact explicitly projects settings; full JSON remains the default. --stats reports delivered instruction bytes.\n\n\
+            ## Check a receipt\n\n--token emits a stateless receipt after delivery; pass it with --context (or @file) on covered commands, or check with --check-token. \
             A stale supplied token fails before execution; tokens are optional and are not authorization or concept-content guards. \
-            Context digest version 2 covers loaded instructions and selected workflow resources as well as settings, ontology and snapshot identity. \
-            Incidental guidance never replaces pre-action loading. Use bundle select to discover and bind a recovery root \
+            Context digest version 2 covers loaded instructions and selected workflow resources as well as settings, ontology and snapshot identity.\n\n\
+            ## Recovery\n\nIncidental guidance never replaces pre-action loading. Use bundle select to discover and bind a recovery root \
             while a pending transaction prevents normal context reads."
         }
         "bundle validate" => {
@@ -689,36 +785,11 @@ fn command_guidance(name: &str) -> &'static str {
             without re-resolving the upstream ref. Dependency update scope and consumer impact scope are distinct. \
             Incomplete-impact acceptance never overrides compatibility, integrity, or stale-input failures."
         }
-        "changeset plan" | "changeset apply" => {
-            "Supply a version 1 YAML/JSON document with an ordered `operations` list. \
-            Supported operations: `create`/`replace` with `path` and complete Markdown `content`; \
-            `edit` with `concept`, optional frontmatter RFC 6902 `patch` and optional `body`; \
-            `move` with `from`/`to` concept IDs; `retarget` with `from`/`to` and optional `within` concept-ID list; \
-            `remove` with an exact bundle-relative file `path`; `put-artifact` with `path`, text `content`, and optional `replace: true`. \
-            Splits and merges combine creates, explicit retarget mappings, and removal; no semantic mapping is inferred. \
-            Operations run on an isolated copy; the final bundle must be conformant and introduce no dangling supported local references. \
-            Ordering matters: editing a link to `/old.md` before moving `/old` to `/new` lets the move rewrite it; \
-            writing that old link after the move introduces a dangling reference and is rejected. Prefer final target paths when practical. \
-            Checks cover local Markdown/artifact links and file, line-range, and markdown-heading sources; Git, URL, and producer-specific sources are not checked. \
-            Existing unrelated broken references may remain. Concept replacement/edit invalidates verification; content cannot supply verification. \
-            Plan and `apply --dry-run` print all file diffs plus a base digest without publishing authored bundle content; coordination state may be created. \
-            Use `apply --expect <base-digest>` to guard a reviewed baseline, with the same reviewed change document. \
-            Explicit `--scope-bundle` or `--catalog-scope` permits logical-reference validation and ontology-gated examination of registered target bundles; \
-            use the same scope for plan, digest, and apply. Read scope never authorizes writes outside the selected bundle. \
-            Scoped target rules such as `product.main:Specification` require that registered bundle identity and the actual target type, \
-            with inheritance evaluated in the target bundle's ontology. Unexamined or unavailable targets fail with `write-gate-incomplete`. \
-            Scoped baselines cover target bundle snapshots, interpretation inputs, catalog registrations and requested scope; \
-            unrelated target-file changes can invalidate a reviewed digest. Target read guards remain held through publication \
-            against cooperating writers; catalog mappings are rechecked, not locked as an atomic global snapshot. \
-            Apply without `--expect` already prepares, validates, and rechecks its publication baseline in one invocation; \
-            it cannot guard an application decision made before that invocation. \
-            Publication is journaled and atomic per file. Ordinary working-tree CLI reads hold shared publication guards \
-            through payload delivery and refuse an active publisher or pending recovery journal; arbitrary filesystem readers \
-            can still see intermediate files. Separate CLI calls are not one snapshot, and external edits bypass the guards. \
-            Managed immutable snapshots need no coordination writes; a read-only root without an existing lock is readable \
-            without a coordination guarantee against privileged or external writers. \
-            Cooperating CLI writers refuse a pending transaction. Cross-bundle writes and configuration changes are unsupported. \
-            On interrupted publication use `changeset recover`; do not remove the journal manually."
+        "changeset plan" => {
+            "Preview the [change document](../changeset-input.md) and inspect its per-file changes. Save the base digest for `changeset apply --expect` with the same document and scope."
+        }
+        "changeset apply" => {
+            "Pass the reviewed [change document](../changeset-input.md) and scope with `--expect` set to the plan digest. Use `--dry-run` to preview the per-file changes. Applying publishes the validated changes. After interrupted publication, use [changeset recover](changeset-recover.md)."
         }
         "changeset digest" => {
             "Returns the baseline token without an operation document. Use the same `--scope-bundle` or `--catalog-scope` \
@@ -747,50 +818,50 @@ fn command_guidance(name: &str) -> &'static str {
             "Inspect authored reusable definitions and resolved inherited constraints. JSON includes both definition and effective fields."
         }
         "show" => {
-            "Without `--json`, show includes the serialized frontmatter and full Markdown body. \
+            "## Document and metadata\n\nWithout `--json`, show includes the serialized frontmatter and full Markdown body. \
             Use `--section '[\"Operations\",\"Recovery\"]'` for a unique full heading path. Plain `show --json` returns metadata only: frontmatter plus `id`, `trust_tier`, \
             `effective_status`, `effective_generated_at`, `latest_verified_at`, and \
-            `verification_current`. It does not include the body. `--outline --json` returns \
+            `verification_current`. It does not include the body.\n\n## Headings and lines\n\n`--outline --json` returns \
             `headings` with `line`, `level`, and `text`; `--lines START:END --json` returns \
             `start`, actual `end`, and `lines` containing `line` and `text`. Line numbers refer \
             to the serialized document, including frontmatter, excluding the three-line display header. \
             `show -n` (or `--numbered`) prints the full document with these numbers and no header; \
-            its JSON uses the same line-range record. `show --body` prints only raw Markdown; \
+            its JSON uses the same line-range record.\n\n## Body and coverage\n\n`show --body` prints only raw Markdown; \
             with `--json` it returns a body record containing `id` and `body`. An outline or selected slice \
-            does not establish complete document-review coverage. Unprojected `id` is the computed path; \
+            does not establish complete document-review coverage.\n\n## Identity and verification\n\nUnprojected `id` is the computed path; \
             an authored frontmatter `id` is preserved in `frontmatter_conflicts.id`. \
             `verification_current` compares a valid latest verification timestamp with the effective generation timestamp; \
             null means the comparison is unavailable, not necessarily that the concept has never been reviewed."
         }
         "list" => {
-            "JSON records contain frontmatter and computed lifecycle/trust metadata, not bodies. \
-            Aggregate field occurrence counts only after checking scan completeness and output warnings. \
-            The default scan budget is 1,000 eligible documents across scope; --limit bounds output, \
+            "## Metadata\n\nJSON records contain frontmatter and computed lifecycle/trust metadata, not bodies. \
+            Aggregate field occurrence counts only after checking scan completeness and output warnings.\n\n\
+            ## Scan coverage\n\nThe default scan budget is 1,000 eligible documents across scope; --limit bounds output, \
             not scan work. For exhaustive inventory use a sufficient --scan-limit or deliberate \
             --full-scan, and aggregate metadata locally rather than loading all records into context. \
-            Each offset invocation rescans; an incomplete scan has no authoritative continuation. \
-            Unprojected `id` is the computed path and `frontmatter_conflicts.id` preserves an authored ID; \
+            Each offset invocation rescans; an incomplete scan has no authoritative continuation.\n\n\
+            ## Projection and delivery\n\nUnprojected `id` is the computed path and `frontmatter_conflicts.id` preserves an authored ID; \
             `--project '$id' --project id` selects these separately in projection records. \
             Machine consumers can pass `--guidance off` or configure `guidance.display.json: off`; \
             require both supported operation envelopes and successful process exit, not just a valid trailer when present."
         }
         "search" => {
-            "The positional argument is the bundle, never query text. Text requires `--text`; \
+            "## Choose filters\n\nThe positional argument is the bundle, never query text. Text requires `--text`; \
             structured filters work without it. No filters means inventory. Text-search JSON \
             adds `search.score` and bounded `search.matches` to metadata records, not full bodies. \
             Structured-only search has no text-match evidence. `--in title,description` narrows \
-            the default fields; adding `frontmatter` broadens them. Empty results exit successfully \
+            the default fields; adding `frontmatter` broadens them.\n\n## Read and paginate results\n\nEmpty results exit successfully \
             and establish only that this query found no matches. Check query-summary and warning records: \
             after a complete scan, repeat with the returned `next_offset` while `has_more` is true. Keep scope, filters, sort, revisions and interpretation consistent across pages. Incomplete scans cannot establish absence, exact totals, or globally ordered pages. \
-            --limit does not reduce scan work; offset requests rescan without shared query caches. \
-            Separate nested filters may match different list records; inspect concrete occurrences \
+            --limit does not reduce scan work; offset requests rescan without shared query caches.\n\n\
+            ## Interpret relationships and facets\n\nSeparate nested filters may match different list records; inspect concrete occurrences \
             before attributing their combined conditions to one relationship. Expansion completeness \
             and facet truncation are independent of primary scan completeness."
         }
         "artifact list" => {
             "The positional path selects a bundle root relative to the current directory. \
             To filter within the selected bundle, use `--directory contracts/x`; printed paths remain \
-            relative to the bundle root. Use `--directory .` for the entire bundle and \
+            relative to the bundle root. Use `--directory .` to inventory bundle content outside the root support namespace and \
             `--exclude-concepts` to retain only opaque artifacts and reserved files."
         }
         "artifact put" => {
@@ -807,35 +878,32 @@ fn command_guidance(name: &str) -> &'static str {
             when findings exist. `validate` checks conformance, not source health."
         }
         "lint" => {
-            "For sources with a fingerprint kind, `source-unrecorded` warns when no baseline exists. \
+            "## Source health\n\nFor sources with a fingerprint kind, `source-unrecorded` warns when no baseline exists. \
             `source-missing` errors when file, line-range, or markdown-heading sources cannot be \
             fingerprinted, even without a baseline. These source-health rules skip URL fetching and Git fingerprint checks. \
             Configure `source_unrecorded: off` (or `info`, `warn`, `error`; default `warn`) under \
             `settings.lint` in `okf-bundle.yaml`. Legacy TOML bundle settings remain compatibility input. \
-            Disabling this rule leaves `source-missing` and `stale` checks active. \
-            All lint rule severities accept `off`, `info`, `warn`, or `error`. Defaults: `broken_link` \
+            Disabling this rule leaves `source-missing` and `stale` checks active.\n\n\
+            ## Rule severities\n\nMost lint rules accept `off`, `info`, `warn`, or `error`. Defaults: `broken_link` \
             and `source_missing` are `error`; `missing_title`, `spec_v02` (finding rule `okf-v02`), \
             `ontology_violation`, `source_unrecorded`, `invalid_reference`, and `index_coverage` are `warn`; \
             `missing_description` and `orphan` are `info`. Omitted settings keep these defaults. \
-            `off` suppresses the selected lint rule only; validation and stale checks remain independent. \
-            `index_exclude` controls index coverage exclusions and `finding_budget` limits ontology \
+            `off` suppresses the selected lint rule only; validation and stale checks remain independent.\n\n\
+            ## Optional checks and limits\n\n`index_exclude` controls index coverage exclusions and `finding_budget` limits ontology \
             findings (positive, default 1,000 per concept). \
+            `heading_reference` defaults to `off`. In manifest v2, set it to `warn` or `error` to check heading references. \
             The size rules `body_max_lines`, `frontmatter_max_lines`, and `max_line_length` default to `off` \
             and each requires its corresponding positive `_limit` when enabled. CI can select a partial \
             YAML `settings.lint` mapping with `OKF_SETTINGS_OVERRIDES`. \
-            Ontology lint reports incompatible top-level `status` declarations once per type, even in empty bundles. \
-            Use `--fail-on warn` to fail on warnings as well as errors. With `--baseline` or `--baseline-ref`, \
+            Ontology lint reports incompatible top-level `status` declarations once per type, even in empty bundles.\n\n\
+            ## CI baselines\n\nUse `--fail-on warn` to fail on warnings as well as errors. With `--baseline` or `--baseline-ref`, \
             that threshold applies to introduced or worsened findings. `--write-baseline` captures all enabled severities."
         }
         "doctor" => {
             "Inspect migration findings without changing files by default. \
             --selection is incompatible with --migrate-config and --migration-apply because configuration migration \
             has its own targets and guards. Catalog-aware source checks require \
-            explicit `--scope-bundle` or `--catalog-scope` for other registered bundles. File, line-range, and \
-            markdown-heading source paths use the bundle root, consistently with fingerprinting and graph resolution; \
-            kind-less provenance and body links use document-relative paths. A leading slash in a typed file source \
-            retains filesystem-absolute semantics, unlike a leading slash in a Markdown link. Correct typed sources \
-            that previously relied on graph resolution treating them as document-relative.\n\n\
+            explicit `--scope-bundle` or `--catalog-scope` for other registered bundles.\n\n\
             `--normalize-relative-links` explicitly chooses current document-relative semantics for bare body links \
             and previews exact mappings and diffs; add `--yes` to publish, while `--dry-run` always previews. \
             It does not infer original author intent and is separate from `--fix-safe`. Only checked existing local \
@@ -845,26 +913,13 @@ fn command_guidance(name: &str) -> &'static str {
             one atomic operation. Review completion evidence if later checks or repairs fail."
         }
         "artifact resolve" => {
-            "**Path namespaces:** a leading `/` means bundle-root-relative, not an \
-            operating-system absolute path. Other local paths resolve against the declaring concept's \
-            directory when `--from` is supplied, otherwise the bundle root. Keep `--from` on the \
-            subsequent read too. JSON uses `artifact_kind` (concept, artifact, reserved, support, external, \
-            scope, missing, or blocked), `path`, `exists`, `size`, and `message`. Missing/blocked \
-            resolution exits 1. A scope descriptor is provenance, not a missing file.\n\n\
-            **Repository sources:** with repo `/work/app`, bundle `/work/app/knowledge`, and declaring \
-            concept `notes/service`, `/references/spec.txt` resolves to \
-            `/work/app/knowledge/references/spec.txt`. A `kind=git-path` or `git-commit` source \
-            `src/service.rs` is instead fingerprinted from the Git worktree root as \
-            `/work/app/src/service.rs`; the artifact resolver does not reinterpret paths by source kind. \
-            File/line-range/markdown-heading sources use bundle-root-relative paths in fingerprinting, doctor, \
-            and graph resolution; kind-less provenance and body links remain document-relative. Generic artifact \
-            commands cannot infer a source kind from the resource string: omit `--from` for a typed bundle-root \
-            source path. Correct typed source paths that previously relied on graph's document-relative interpretation. \
-            Ordinary cross-bundle paths and logical references require a registered target in explicit examination scope. Record the \
-            actual source location and convention; do not assume fingerprint and artifact paths coincide. \
-            Inspect external repository evidence with normal source tools within existing read \
-            authorization. Do not rewrite provenance, bypass containment, or mirror files merely \
-            to make artifact resolution succeed."
+            "## Resolution result\n\nUse the same `--from` when reading the resolved resource with `artifact show`.\n\n\
+             | JSON field | Meaning |\n| --- | --- |\n\
+             | `artifact_kind` | Classification: concept, artifact, reserved, support, external, scope, missing, or blocked. |\n\
+             | `path` | Resolved location, when available. |\n\
+             | `exists`, `size` | Availability and size, when known. |\n\
+             | `message` | Explanation of the resolution outcome. |\n\n\
+             Missing or blocked targets return exit 1. A scope descriptor records provenance."
         }
         "artifact show" => {
             "For document-relative paths, pass the same `--from` used during resolution. \
@@ -890,13 +945,13 @@ fn command_guidance(name: &str) -> &'static str {
             indexes; the default is `md`."
         }
         "ontology add" | "ontology update" => {
-            "Built-in field types: `string`, `text`, `int`, `bool`, \
+            "## Field declarations\n\nBuilt-in field types: `string`, `text`, `int`, `bool`, \
             `date`, `datetime`, `uri`, `enum`, `list`, `object`; custom type names must resolve in \
-            the existing sidecar's `field_types`. Reference cardinalities are `0..1` (optional one), \
+            the existing sidecar's `field_types`.\n\n## Reference declarations\n\nReference cardinalities are `0..1` (optional one), \
             `1..1` (exactly one), `0..n` (optional many), and `1..n` (at least one). For example, \
             `--field \"stage:enum:draft|active\"` declares choices and \
             `--ref \"depends_on:Service:0..n\"` permits zero or more Service links. Observed \
-            presence alone does not justify a required rule. Structured `--field-yaml`, `--ref-yaml`, \
+            presence alone does not justify a required rule.\n\n## Update declarations\n\nStructured `--field-yaml`, `--ref-yaml`, \
             and `--relationship-yaml` inputs replace complete named declarations. `--from` merges \
             supplied declarations, retaining omitted ones; overlaps with flags fail. `--remove-relationship` \
             deletes a named rule. YAML inputs accept inline values, `@file`, or `-`; JSON syntax works. \
@@ -915,13 +970,13 @@ fn command_guidance(name: &str) -> &'static str {
             Use `--dry-run` for a preview; null and omission do not request deletion."
         }
         "add" => {
-            "Creation scaffolds a concept; `--body @file` supplies Markdown in the same write \
+            "## Create the concept\n\nCreation scaffolds a concept; `--body @file` supplies Markdown in the same write \
             (literal text and `-` for stdin also work). `--set-yaml key=value` sets structured YAML/JSON \
             values, with `@file` or `-` input; `--set-path path=value` sets an object property and creates \
             missing maps. Existing `--set` remains literal/scalar. `--dry-run` previews without writes. \
-            Input failures leave no skeleton concept. \
-            `--generated-by` records the supplied actor and the CLI's current timestamp. Do not \
-            invent a historical generation time or actor. For a requested computation only, \
+            Input failures leave no skeleton concept.\n\n\
+            ## Generation history\n\n`--generated-by` records the supplied actor and the CLI's current timestamp. Do not \
+            invent a historical generation time or actor.\n\n## Attested Computations\n\nFor a requested computation only, \
             `--attested --runtime <runtime>` selects exact `Attested Computation`; declare actual \
             parameters with repeatable `--parameter name:type:required` (omit `:required` when optional). \
             Choose `--computation <resource>` or `--inline-computation @file`, then add reviewed \
@@ -938,14 +993,14 @@ fn command_guidance(name: &str) -> &'static str {
             Formatting is not conformance repair, fingerprint refresh, or claim verification."
         }
         "edit" => {
-            "`--set` keeps literal scalar keys; a dotted key is not traversal. `--set-yaml` \
+            "## Edit frontmatter\n\n`--set` keeps literal scalar keys; a dotted key is not traversal. `--set-yaml` \
             replaces a complete named value. `--set-path` parses YAML and creates intermediate maps \
             for object-only paths; `--unset-path` removes an object property. `--patch` accepts an \
-            RFC 6902 array with concrete JSON Pointer paths, including list edits and `test` guards. \
-            Inputs accept inline YAML/JSON, `@file`, or `-`; only one stdin consumer is permitted. \
+            RFC 6902 array with concrete JSON Pointer paths, including list edits and `test` guards.\n\n\
+            ## Input forms\n\nInputs accept inline YAML/JSON, `@file`, or `-`; only one stdin consumer is permitted. \
             Duplicate/non-string keys, tags, anchors, aliases, merge keys, nonfinite numbers and multiple documents fail. `--dry-run` previews \
-            without writes. Use `--add-source-json @file` for source mappings. Do not fabricate verification. Meaningful edits remove active `verified` events and update \
-            existing `generated.at`; preserve needed historical evidence separately. Body files \
+            without writes.\n\n## Provenance\n\nUse `--add-source-json @file` for source mappings. Do not fabricate verification. Meaningful edits remove active `verified` events and update \
+            existing `generated.at`; preserve needed historical evidence separately.\n\n## Edit Markdown\n\nBody files \
             contain Markdown only, without frontmatter. Section flags take heading and text as \
             separate values. `--replace OLD NEW` replaces exactly one literal body match; `--all` \
             replaces every match and still fails if none exist. `--rename-section OLD NEW` \
@@ -969,19 +1024,15 @@ fn command_guidance(name: &str) -> &'static str {
     }
 }
 
-/// Replace everything from `## <heading>` to EOF with `new_block`; append if the heading is
-/// absent. Idempotent, and never touches the prose above the section.
-fn replace_section(body: &str, heading: &str, new_block: &str) -> String {
-    let marker = format!("\n## {heading}\n");
-    let base = match body.find(&marker) {
-        Some(i) => &body[..i],
-        None => body,
-    };
-    format!(
-        "{}\n\n## {heading}\n\n{}\n",
-        base.trim_end_matches('\n'),
-        new_block.trim_end_matches('\n')
-    )
+/// Refresh the table (or the no-arguments line) and preserve the surrounding authored Markdown.
+fn replace_argument_table(body: &str, table: &str) -> String {
+    let (before, section) = body
+        .split_once("\n## Arguments\n\n")
+        .expect("command arguments heading");
+    let (_, after) = section
+        .split_once("\n\n")
+        .expect("content after command arguments");
+    format!("{before}\n## Arguments\n\n{table}\n\n{after}")
 }
 
 /// Validate canonical skill metadata and every backticked `okf ...` command against the schema.

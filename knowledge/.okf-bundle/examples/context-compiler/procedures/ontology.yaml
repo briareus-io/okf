@@ -1,0 +1,30 @@
+okf_ontology: '0.1'
+concepts:
+  Procedure:
+    description: >-
+      Operational instructions with named sections and optional dependencies on other procedures. A
+      title and description identify the instructions; contextual acquisition does not authorize
+      their execution.
+    requires:
+    - title
+    - description
+    references:
+      dependencies:
+        selector: depends_on[]
+        target: Procedure
+        cardinality: 0..n
+        description: >-
+          Every depends_on[] locator refers to another Procedure in this bundle. An empty dependency
+          set is allowed; repeated traversal must remain bounded and cycle-aware.
+    relationships:
+      dependency:
+        reference: dependencies
+        kind: requires-procedure
+        inverse: incoming-requires-procedure
+        kinds: {}
+        attributes: {}
+        description: >-
+          The source Procedure requires-procedure its referenced supporting instructions.
+          incoming-requires-procedure is the incoming view used to find consumers. This relation has
+          no per-edge purpose or required attributes; a query supplies its own explicit selection
+          policy.

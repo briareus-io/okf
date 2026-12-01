@@ -15,12 +15,7 @@ last_modified: 2026-10-05T10:16:06Z
 ---
 # okf ontology field-type update
 
-Replaces an existing reusable structured field type definition.
-
-Requires a full definition via `--from`. The definition replaces the entire named entry, so
-retain inherited/extension declarations the replacement must keep. Validate affected consumers
-with advisory lint. `--dry-run` previews without publishing the sidecar,
-though coordination state may be created.
+Replace a reusable field type's complete definition with `--from`. Include any inheritance declarations, constraints, and extension keys you want to keep. After applying the change, run [okf lint](lint.md) on bundles that use the type to find concepts that violate the revised rules.
 
 ## Arguments
 
@@ -29,14 +24,16 @@ though coordination state may be created.
 | `<name>` | positional | yes | Reusable field-type name |
 | `<bundle>` | positional | no | Bundle directory |
 | `--from <value>` | string | yes | Complete field-type definition: inline YAML, @file, a file path, or stdin (-) |
-| `--dry-run` | bool | no | Validate and preview the change without writing (default: `false`) |
-| `--check-dependent-bundles` | bool | no | Examine every registered consumer of a shared ontology sidecar (default: `false`) |
-| `--require-ontology-gate` | bool | no | Require the ontology write gate even when bundle policy leaves it disabled (default: `false`) |
+| `--dry-run` | flag | no | Validate and preview the change without changing ontology.yaml |
+| `--check-dependent-bundles` | flag | no | Examine every registered consumer of a shared ontology sidecar |
+| `--require-ontology-gate` | flag | no | Require the ontology write gate even when bundle policy leaves it disabled |
 
-Global `--json` requests NDJSON. The optional trailing `bundle` positional is a path; `--bundle-id` selects a catalog identity. Selection uses explicit path or ID, `$OKF_BUNDLE` (path), registered containing bundle, configured default, sole catalog entry, then uncataloged cwd. Selection and examination scope are separate.
+[Global options and command support](../reference/cli-contracts.md#options-for-ontology-field-type-update)
 
-Output stream: `change`.
+## Example
 
-Supported global options: `--bundle-id`, `--catalog`, `--context`, `--guidance`, `--json`, `--selection`.
+Use a bundle that declares `money`. Supply its revised full definition in `money-proposed.yaml`.
 
-Reusable field types are ontology-wide definitions. Add/update `--from` accepts a whole definition; update replaces it completely. Inspect consumers before removal or tightening. `--dry-run` validates the proposed ontology without publishing the sidecar; coordination state may be created.
+```sh
+okf ontology field-type update money knowledge --from money-proposed.yaml --dry-run --check-dependent-bundles
+```

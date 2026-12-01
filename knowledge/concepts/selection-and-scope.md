@@ -77,4 +77,3 @@ does not satisfy a known mismatch, verify claims, or accept source drift. See
 
 Use [multiple bundles](../guides/work-with-multiple-bundles.md) to build a local workspace and
 [remote dependencies](../guides/remote-dependencies.md) for explicit Git acquisition and updates.
-This repository uses a single bundle with separate reader and contributor paths.

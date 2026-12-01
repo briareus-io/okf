@@ -110,6 +110,13 @@ When a read fails to parse concept YAML, use the file paths in its error to loca
 
 ## Configuration migration
 
+For an unsupported manifest or saved-query diagnostic, compare the declaration with the
+reader capabilities from `okf version --json`. Exact request support alone does not enable
+manifest v2 or named query v2. Upgrade the affected readers and skills before adopting a new
+declaration. Keep the version of an already supported manifest during explicit configuration
+migration. If the conversion cannot preserve the declarations and their meaning, leave it
+unapplied and report the incompatible fields. Removing a version marker cannot translate a query.
+
 Treat repository configuration migration as an explicit requested operation. Inspect the plan with
 `okf doctor --migrate-config <okf.toml> --migration-plan <plan.yaml>`; use
 `--default-bundle-id <id>` when converting a path-only default requires an author-supplied identity.

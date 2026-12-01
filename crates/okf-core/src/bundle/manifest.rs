@@ -28,6 +28,7 @@ pub fn command_registry(commands: Vec<String>) -> CommandRegistryGuard {
 }
 pub const FILENAME: &str = "okf-bundle.yaml";
 pub const SUPPORT_DIRECTORY: &str = ".okf-bundle";
+pub const SUPPORTED_VERSIONS: &[u32] = &[1, 2];
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Manifest {
@@ -237,14 +238,40 @@ fn check_input(root: &Path, input: &WorkflowInput, value: &Value) -> Result<()> 
     }
 }
 pub fn parse(text: &str) -> Result<Manifest> {
-    let manifest: Manifest =
-        yaml_serde::from_str(text).map_err(|e| usage(format!("invalid {FILENAME}: {e}")))?;
-    if manifest.manifest_version != 1 {
+    COMMANDS.with(|commands| parse_with_commands(text, commands.borrow().as_deref()))
+}
+
+/// Parse with an explicit operation registry. No thread-local state is used.
+pub fn parse_with_commands(text: &str, commands: Option<&[String]>) -> Result<Manifest> {
+    parse_document(text, commands).map(|(manifest, _)| manifest)
+}
+
+fn parse_document(
+    text: &str,
+    commands: Option<&[String]>,
+) -> Result<(Manifest, Option<yaml_serde::Value>)> {
+    #[derive(Deserialize)]
+    struct Version {
+        manifest_version: u32,
+    }
+    let invalid = |error| usage(format!("invalid {FILENAME}: {error}"));
+    let Version { manifest_version } = yaml_serde::from_str(text).map_err(invalid)?;
+    if !SUPPORTED_VERSIONS.contains(&manifest_version) {
         return Err(usage(format!(
-            "unsupported manifest_version {}; supported: 1",
-            manifest.manifest_version
+            "unsupported manifest_version {manifest_version}; supported: 1, 2",
         )));
     }
+    let (manifest, raw): (Manifest, _) = if manifest_version == 2 {
+        let raw = crate::ports::structured::parse_yaml(text)
+            .map_err(|error| usage(format!("invalid {FILENAME}: {error}")))?;
+        (
+            yaml_serde::from_value(raw.clone()).map_err(invalid)?,
+            Some(raw),
+        )
+    } else {
+        (yaml_serde::from_str(text).map_err(invalid)?, None)
+    };
+    super::settings::validate_manifest_version(&manifest.settings, manifest_version)?;
     super::settings::validate_settings(&manifest.settings)?;
     body_shape(
         &manifest.guidance.instructions,
@@ -315,24 +342,31 @@ pub fn parse(text: &str) -> Result<Manifest> {
             return Err(usage("extension keys must be namespaced"));
         }
     }
-    COMMANDS.with(|commands| {
-        if let Some(commands) = commands.borrow().as_ref() {
-            validate_commands(&manifest, commands)
-        } else {
-            Ok(())
-        }
-    })?;
-    Ok(manifest)
+    if let Some(commands) = commands {
+        validate_commands(&manifest, commands)?;
+    }
+    Ok((manifest, raw))
 }
 pub fn load(root: &Path) -> Result<Option<LoadedManifest>> {
+    COMMANDS.with(|commands| load_with_commands(root, commands.borrow().as_deref()))
+}
+
+/// Load with an explicit operation registry. No thread-local state is used.
+pub fn load_with_commands(
+    root: &Path,
+    commands: Option<&[String]>,
+) -> Result<Option<LoadedManifest>> {
     let path = local_path(root, FILENAME)?;
     let text = match read_to_string_nofollow(&path) {
         Ok(t) => t,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(usage(format!("cannot read {}: {e}", path.display()))),
     };
-    let manifest = parse(&text)?;
-    let raw: yaml_serde::Value = yaml_serde::from_str(&text).map_err(|e| usage(e.to_string()))?;
+    let (manifest, raw) = parse_document(&text, commands)?;
+    let raw = match raw {
+        Some(raw) => raw,
+        None => yaml_serde::from_str(&text).map_err(|e| usage(e.to_string()))?,
+    };
     Ok(Some(LoadedManifest {
         manifest,
         path,
@@ -476,13 +510,101 @@ pub fn context(
     mut request: ContextRequest,
     commands: &[String],
 ) -> Result<BundleContext> {
+    let root = std::fs::canonicalize(root)?;
+    let selected = super::context::current_context(Some(&root.to_string_lossy()), None)?;
+    request.inspection |= super::snapshot_context::is_inspection_active();
+    context_impl(
+        &selected,
+        &root,
+        request,
+        Some(commands),
+        load,
+        super::settings::for_context,
+        super::remote::origin,
+    )
+}
+
+/// Load operation guidance with the caller's already selected bundle context.
+pub fn context_with(
+    selected_context: &super::context::Context,
+    root: &Path,
+    request: ContextRequest,
+    commands: &[String],
+    overrides: Option<&Path>,
+) -> Result<BundleContext> {
+    context_with_capabilities(selected_context, root, request, Some(commands), overrides)
+}
+
+/// Load guidance under an explicit interpretation vocabulary, when the adapter provides one.
+pub fn context_with_capabilities(
+    selected_context: &super::context::Context,
+    root: &Path,
+    request: ContextRequest,
+    commands: Option<&[String]>,
+    overrides: Option<&Path>,
+) -> Result<BundleContext> {
+    context_with_origin(
+        selected_context,
+        root,
+        request,
+        commands,
+        overrides,
+        super::remote::origin,
+    )
+}
+
+pub(crate) fn context_with_capabilities_in_cache(
+    selected_context: &super::context::Context,
+    root: &Path,
+    request: ContextRequest,
+    commands: Option<&[String]>,
+    overrides: Option<&Path>,
+    cache: &super::remote::CacheLocation,
+) -> Result<BundleContext> {
+    context_with_origin(
+        selected_context,
+        root,
+        request,
+        commands,
+        overrides,
+        |root| super::remote::origin_with_cache(root, cache),
+    )
+}
+
+fn context_with_origin(
+    selected_context: &super::context::Context,
+    root: &Path,
+    request: ContextRequest,
+    commands: Option<&[String]>,
+    overrides: Option<&Path>,
+    origin: impl FnOnce(&Path) -> Result<Option<super::remote::RemoteOrigin>>,
+) -> Result<BundleContext> {
+    context_impl(
+        selected_context,
+        root,
+        request,
+        commands,
+        |root| load_with_commands(root, commands),
+        |selected, root| super::settings::for_context_with(selected, root, overrides, commands),
+        origin,
+    )
+}
+
+fn context_impl(
+    selected_context: &super::context::Context,
+    root: &Path,
+    mut request: ContextRequest,
+    commands: Option<&[String]>,
+    load_manifest: impl Fn(&Path) -> Result<Option<LoadedManifest>>,
+    settings: impl FnOnce(&super::context::Context, &Path) -> Result<super::settings::EffectiveSettings>,
+    origin: impl FnOnce(&Path) -> Result<Option<super::remote::RemoteOrigin>>,
+) -> Result<BundleContext> {
     request.operations.sort();
     request.operations.dedup();
     request.rules.sort();
     request.rules.dedup();
     request.workflows.sort();
     request.workflows.dedup();
-    request.inspection |= super::snapshot_context::is_inspection_active();
     let canonical_root = std::fs::canonicalize(root)?;
     let root = canonical_root.as_path();
     if request.all
@@ -495,7 +617,7 @@ pub fn context(
         ));
     }
     for op in &request.operations {
-        if !commands.contains(op) {
+        if commands.is_some_and(|commands| !commands.contains(op)) {
             return Err(usage(format!("unknown operation {op:?}")));
         }
     }
@@ -504,14 +626,13 @@ pub fn context(
             "historical manifest context requires snapshot materialization",
         ));
     }
-    let selected_context = super::context::current_context(Some(&root.to_string_lossy()), None)?;
-    let before_manifest = load(root)?.map(|m| m.digest);
-    let effective = super::settings::for_context(&selected_context, root)?;
-    let loaded = load(root)?;
+    let before_manifest = load_manifest(root)?.map(|m| m.digest);
+    let effective = settings(selected_context, root)?;
+    let loaded = load_manifest(root)?;
     if loaded.as_ref().map(|m| &m.digest) != before_manifest.as_ref() {
         return Err(usage("manifest changed during context read"));
     }
-    let snapshot = super::remote::origin(root)?.map(|origin| json!(origin));
+    let snapshot = origin(root)?.map(|origin| json!(origin));
     fn origins(
         value: &serde_json::Value,
         prefix: &str,
@@ -571,7 +692,9 @@ pub fn context(
         "task-guidance"
     };
     if let Some(l) = &loaded {
-        validate_commands(&l.manifest, commands)?;
+        if let Some(commands) = commands {
+            validate_commands(&l.manifest, commands)?;
+        }
         let g = &l.manifest.guidance;
         if let Some(body) = read_body(root, &g.instructions, &g.instructions_file, &mut digests)? {
             records.push(json!({"kind":"guidance","id":"$global","matches_selection":true,"instruction_role":role,"content":"full","instructions":body,"origin":{"manifest":l.path,"manifest_digest":l.digest,"instructions_file":g.instructions_file,"provenance":g.provenance}}));
@@ -760,13 +883,74 @@ mod tests {
     #[test]
     fn rejects_ambiguous_bodies_unknown_keys_and_versions() {
         for text in [
-            "manifest_version: 2",
+            "manifest_version: 3",
             "manifest_version: 1\nunknown: true",
             "manifest_version: 1\nguidance:\n  instructions: hi\n  instructions_file: x",
             "manifest_version: 1\nguidance:\n  rules:\n  - id: r\n    operations: []\n    instructions: hi",
         ] {
             assert!(parse(text).is_err(), "{text}");
         }
+    }
+    #[test]
+    fn version_two_manifest_retains_legacy_queries_and_gates_versioned_features() {
+        use crate::bundle::settings::SavedQuery;
+
+        let query = "settings:\n  saved_queries:\n    old: {from: concept, select: [$id]}\n    extended: {query_version: 2, from: concept}\n";
+        let manifest = parse(&format!("manifest_version: 2\n{query}")).unwrap();
+        assert!(matches!(
+            manifest.settings.saved_queries["old"],
+            SavedQuery::Unversioned(_)
+        ));
+        assert!(matches!(
+            manifest.settings.saved_queries["extended"],
+            SavedQuery::V2(_)
+        ));
+        let error = parse(&format!("manifest_version: 1\n{query}")).unwrap_err();
+        assert!(error.to_string().contains("requires manifest_version: 2"));
+        assert!(parse("manifest_version: 2\nsettings: {lint: {heading_reference: warn}}").is_ok());
+        assert!(parse("manifest_version: 1\nsettings: {lint: {heading_reference: warn}}").is_err());
+        assert!(parse("manifest_version: 2\nsettings: {saved_queries: {q: {query_version: 1, from: concept}}}").is_err());
+        assert!(parse("manifest_version: 2\nsettings: {saved_queries: {q: {query_version: null, from: concept}}}").is_err());
+        assert!(parse("manifest_version: 2\nsettings: {saved_queries: {q: {from: concept}, q: {from: concept}}}").is_err());
+    }
+
+    #[test]
+    fn version_two_manifest_uses_strict_yaml_without_changing_version_one() {
+        let legacy = "description: &text Example\nguidance: {instructions: *text}\n";
+        assert!(parse(&format!("manifest_version: 1\n{legacy}")).is_ok());
+        assert!(parse(&format!("manifest_version: 2\n{legacy}")).is_err());
+    }
+
+    #[test]
+    fn versioned_definitions_do_not_merge_with_legacy_config_fragments() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        write(
+            root,
+            "manifest_version: 2\nsettings: {saved_queries: {context: {query_version: 2, from: concept}}}\n",
+        );
+        let opaque_branch = "[bundle_settings.default.saved_queries.context]\nfrom = 'concept'\nbranches = [{id = 'legacy', from = '$start'}]\n";
+        std::fs::write(root.join("okf.toml"), opaque_branch).unwrap();
+        let context =
+            super::super::context::resolve_context(Some(root.to_str().unwrap()), None, None, root)
+                .unwrap();
+        let error = super::super::settings::for_context(&context, root).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("legacy saved query \"context\" conflicts")
+        );
+
+        std::fs::write(
+            root.join("okf.toml"),
+            "[bundle_settings.default.saved_queries.old]\nfrom = 'concept'\n",
+        )
+        .unwrap();
+        let context =
+            super::super::context::resolve_context(Some(root.to_str().unwrap()), None, None, root)
+                .unwrap();
+        let effective = super::super::settings::for_context(&context, root).unwrap();
+        assert_eq!(effective.settings.saved_queries.len(), 2);
     }
     #[test]
     fn instruction_file_change_changes_context_identity() {
@@ -846,6 +1030,40 @@ mod tests {
             assert!(parse(text).is_err());
         }
         assert!(parse(text).is_ok());
+    }
+
+    #[test]
+    fn explicit_guidance_context_uses_its_own_command_registry_and_inspection_role() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        write(
+            root,
+            "manifest_version: 1\nguidance:\n  rules:\n  - id: acquire\n    operations: [read]\n    instructions: Inspect the acquired evidence.\n",
+        );
+        let selected = super::super::context::resolve_context_with(
+            Some(root.to_str().unwrap()),
+            None,
+            None,
+            root,
+            None,
+            None,
+        )
+        .unwrap();
+        let _ambient = command_registry(vec!["show".into()]);
+        let commands = vec!["read".into()];
+        let mut request = ContextRequest {
+            operations: commands.clone(),
+            ..Default::default()
+        };
+        let live = context_with(&selected, root, request.clone(), &commands, None).unwrap();
+        assert_eq!(live.records[0]["instruction_role"], "task-guidance");
+        request.inspection = true;
+        let historical = context_with(&selected, root, request, &commands, None).unwrap();
+        assert_eq!(historical.records[0]["instruction_role"], "inspected");
+        assert_eq!(
+            historical.records[0]["instructions"],
+            live.records[0]["instructions"]
+        );
     }
     #[test]
     fn primary_and_relationship_presets_are_not_interchangeable() {

@@ -15,14 +15,12 @@ last_modified: 2026-10-05T10:16:06Z
 ---
 # okf ontology apply
 
-Applies dependent ontology declarations and explicit removals in one validated write.
+Change related ontology declarations in one write. Use this command when one declaration depends on
+another, such as adding a reusable field type and using it in a concept type.
 
-Input `--from` accepts inline YAML/JSON, `@file`, stdin `-`, or a definition file path. The change
-envelope has `field_types` and `concepts` maps, preserving omitted named declarations. Top-level
-`remove` lists `field_types` and `concepts`; per-concept `remove` lists `fields`, `references`, and
-`relationships`. Supplied declarations replace completely, and conflicting operations fail.
-The final ontology validates before one sidecar publication. `--dry-run`
-previews without publishing the sidecar; coordination state may be created.
+Pass a YAML or JSON document with `--from`. The `field_types` map names reusable types and the `concepts` map names concept types. Within a concept, each supplied field, reference, or relationship replaces that entire entry. Omitted entries keep their definitions.
+
+To delete entries, list their names under `remove`. At the top level, group names by `field_types` or `concepts`. Within a concept, group names by `fields`, `references`, or `relationships`. OKF rejects conflicting operations and validates the combined result before writing.
 
 ## Arguments
 
@@ -30,14 +28,16 @@ previews without publishing the sidecar; coordination state may be created.
 |----------|------|----------|-------------|
 | `<bundle>` | positional | no | Bundle directory |
 | `--from <value>` | string | yes | Coordinated change document: inline YAML, @file, a file path, or stdin (-) |
-| `--dry-run` | bool | no | Validate and preview the change without writing (default: `false`) |
-| `--check-dependent-bundles` | bool | no | Examine every registered consumer of a shared ontology sidecar (default: `false`) |
-| `--require-ontology-gate` | bool | no | Require the ontology write gate even when bundle policy leaves it disabled (default: `false`) |
+| `--dry-run` | flag | no | Validate and preview the change without changing ontology.yaml |
+| `--check-dependent-bundles` | flag | no | Examine every registered consumer of a shared ontology sidecar |
+| `--require-ontology-gate` | flag | no | Require the ontology write gate even when bundle policy leaves it disabled |
 
-Global `--json` requests NDJSON. The optional trailing `bundle` positional is a path; `--bundle-id` selects a catalog identity. Selection uses explicit path or ID, `$OKF_BUNDLE` (path), registered containing bundle, configured default, sole catalog entry, then uncataloged cwd. Selection and examination scope are separate.
+[Global options and command support](../reference/cli-contracts.md#options-for-ontology-apply)
 
-Output stream: `change`.
+## Example
 
-Supported global options: `--bundle-id`, `--catalog`, `--context`, `--guidance`, `--json`, `--selection`.
+Preview a nonnegative integer type named `money` and an `Invoice.total` field that uses it. Other fields on `Invoice` retain their definitions.
 
-`--from` accepts a change document (inline or `@ontology-changes.yaml`). Omit the sidecar version header. Supply `field_types` and `concepts` maps, merging named declarations and preserving omitted ones. Top-level `remove` has `field_types` and `concepts` lists; per-concept `remove` has `fields`, `references`, and `relationships` lists. Conflicting operations fail. The complete result validates before a single write. Use `--dry-run` for a preview; null and omission do not request deletion.
+```sh
+okf ontology apply knowledge --from '{field_types: {money: {base: int, min: 0}}, concepts: {Invoice: {fields: {total: {type: money}}}}}' --dry-run
+```

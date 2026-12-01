@@ -1,0 +1,187 @@
+okf_ontology: '0.1'
+field_types:
+  Nonblank:
+    description: >-
+      A text value containing at least one non-whitespace character; used for locators, heading
+      titles, and inclusion reasons.
+    base: string
+    pattern: \S
+  Reading:
+    description: >-
+      One authored reading occurrence. Its target, optional full heading path, purpose, and required
+      flag belong together; repeated targets may have different purposes. Only a declared reference
+      selector makes target a graph edge.
+    base: object
+    fields:
+      target:
+        description: >-
+          Concept locator in the declaring bundle or a qualified okf:// bundle locator. A heading
+          fragment can identify a section; its target type is constrained by the referencing concept
+          rule.
+        type: Nonblank
+        required: true
+      section:
+        description: >-
+          Optional full heading-title path, ordered from the outermost heading to the selected
+          subsection. If a fragment is also present, both must identify the same section. Omission
+          allows the fragment or whole body to determine the read.
+        type: list
+        item: Nonblank
+        min: 1
+      purpose:
+        description: >-
+          Why this specific occurrence contributes context. Preserve it even when another occurrence
+          shares the same acquired passage.
+        type: Nonblank
+        required: true
+      required:
+        description: >-
+          Whether this reading must be acquired for its declared purpose. True creates a context
+          obligation; false retains missing material as an optional gap.
+        type: bool
+        required: true
+    additional_properties: false
+  ArtifactReference:
+    description: >-
+      A supporting non-concept resource. The kind distinguishes it from a concept reading;
+      retrieving a reference does not fetch or execute the resource.
+    base: object
+    fields:
+      kind:
+        description: >-
+          The literal artifact identifies supporting material rather than an OKF concept; it is not
+          an instruction to retrieve the resource.
+        type: enum
+        required: true
+        values:
+        - artifact
+      resource:
+        description: >-
+          URI of the supporting material. The fixture uses an intentionally unreachable external
+          example and must not fetch it during checks.
+        type: uri
+        required: true
+      required:
+        description: >-
+          Whether the consuming workflow requires this resource. False allows its unresolved locator
+          to remain an optional reference; it does not mean it was acquired.
+        type: bool
+        required: true
+      purpose:
+        description: >-
+          The reason the resource is mentioned, retained alongside its availability or
+          unsupported-expansion outcome.
+        type: Nonblank
+        required: true
+    additional_properties: false
+concepts:
+  Task:
+    description: >-
+      A bounded maintenance assignment with a declared role, use case, source specifications, and
+      optional reading declarations. Its state is workflow data, not OKF lifecycle status or proof
+      of verification. Each task has a readable title and short description.
+    requires:
+    - title
+    - description
+    fields:
+      role:
+        description: >-
+          The assigned consumer role: technician performs the maintenance activity; reviewer
+          evaluates its evidence. This field describes the assignment and grants no permissions.
+        type: enum
+        required: true
+        values:
+        - technician
+        - reviewer
+      state:
+        description: >-
+          Workflow progress: planned means the task remains to be performed; complete records a
+          declared completion. Neither value establishes requirement satisfaction or independent
+          review.
+        type: enum
+        required: true
+        values:
+        - planned
+        - complete
+      readings:
+        description: >-
+          Ordered reading occurrences. An absent field means readings have not been declared; an
+          empty list explicitly declares none. Graph traversal and query cardinality preserve that
+          distinction.
+        type: list
+        item: Reading
+      use_case:
+        description: >-
+          The bounded purpose of this fixture task. meter-replacement selects the matching policy
+          vocabulary; it does not widen examination scope.
+        type: enum
+        required: true
+        values:
+        - meter-replacement
+      artifacts:
+        description: >-
+          Optional supporting resource declarations kept separate from concept readings. Their
+          locators are not inferred as concept graph edges.
+        type: list
+        item: ArtifactReference
+    references:
+      specifications:
+        selector: specifications[]
+        target: garden.specifications:Specification
+        cardinality: 0..n
+        description: >-
+          Every specifications[] locator refers to a Specification in garden.specifications. Zero or
+          more are structurally allowed; a context query can separately require at least one.
+      dependencies:
+        selector: depends_on[]
+        target: Task
+        cardinality: 0..n
+        description: >-
+          Every depends_on[] locator refers to another Task in this bundle. This describes
+          prerequisite task relationships; it neither schedules work nor proves a prerequisite
+          complete.
+      reading_targets:
+        selector: readings[].target
+        target:
+        - garden.specifications:Specification
+        - garden.procedures:Procedure
+        - garden.policies:Policy
+        cardinality: 0..n
+        description: >-
+          Each readings[].target is a declared concept reference to one of the allowed
+          specification, procedure, or policy types. The nested selector preserves its accompanying
+          heading, purpose, and required flag. Design is deliberately outside this target union.
+    relationships:
+      contribution:
+        reference: specifications
+        kind: contributes-to
+        inverse: incoming-contributes-to
+        kinds: {}
+        attributes: {}
+        description: >-
+          The source Task contributes-to its referenced Specification. incoming-contributes-to is
+          the incoming view of that same assertion, not a second link or evidence that the
+          specification has been satisfied.
+      dependency:
+        reference: dependencies
+        kind: depends-on
+        inverse: incoming-depends-on
+        kinds: {}
+        attributes: {}
+        description: >-
+          The source Task depends-on another task. incoming-depends-on identifies consumers of that
+          prerequisite. Querying this relation does not establish execution order or live readiness.
+      reading:
+        reference: reading_targets
+        kind: requires-reading
+        inverse: incoming-requires-reading
+        kinds: {}
+        attributes:
+          section: readings[].section
+          purpose: readings[].purpose
+          required: readings[].required
+        description: >-
+          The Task requires-reading its declared target. incoming-requires-reading is the incoming
+          view. The section attribute carries the same occurrence's full heading path, purpose
+          carries its inclusion reason, and required carries its obligation flag; none may be paired
+          with a neighboring list item.

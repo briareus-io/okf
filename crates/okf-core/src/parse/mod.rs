@@ -1,4 +1,4 @@
-//! Lossless markdown + YAML parsing and writing.
+//! Parse and serialize OKF Markdown and YAML. Frontmatter serialization preserves unknown fields and values.
 pub mod markdown;
 pub mod writer;
 pub mod yaml;

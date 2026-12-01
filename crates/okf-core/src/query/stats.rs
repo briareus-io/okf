@@ -26,8 +26,7 @@ pub struct Stats {
     pub by_type: BTreeMap<String, usize>,
     /// Trust-tier distribution.
     pub trust: TrustDistribution,
-    /// Stale (drifted) concept count. `None` until the fingerprint module lands.
-    // TODO(fingerprint-wave): compute via `okf stale` once fingerprinting exists.
+    /// Number of concepts with an expiry or source-health finding from [`check_stale`].
     pub stale: Option<usize>,
     /// Concepts with neither inbound nor outbound links.
     pub orphans: usize,

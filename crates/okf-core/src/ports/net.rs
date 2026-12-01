@@ -1,7 +1,7 @@
 //! Network effect for `url` source fingerprints.
 //!
 //! The trait is always compiled (the `url` fingerprint logic only needs the port), but the
-//! production [`RealNet`] impl — which pulls in `ureq` — is gated behind `feature = "url-sources"`.
+//! production `RealNet` impl — which pulls in `ureq` — is gated behind `feature = "url-sources"`.
 use crate::error::Result;
 
 /// The bits of an HTTP response a URL fingerprint cares about: validators first, body last.

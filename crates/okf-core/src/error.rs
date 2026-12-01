@@ -21,6 +21,10 @@ pub enum FailureReason {
     BaselineConflict,
     /// A bundle-context token or receipt is unusable for this request (exit 2).
     ContextInvalid,
+    /// A competing holder prevented acquisition of the bundle lock (exit 3).
+    LockBusy,
+    /// A resource ceiling prevented a complete result (exit 3).
+    ResourceLimit,
 }
 
 impl FailureReason {
@@ -32,23 +36,33 @@ impl FailureReason {
             Self::WriteGateComparisonAmbiguous => "write-gate-comparison-ambiguous",
             Self::BaselineConflict => "baseline-conflict",
             Self::ContextInvalid => "context-invalid",
+            Self::LockBusy => "lock-busy",
+            Self::ResourceLimit => "resource-limit",
         }
     }
 
-    const fn is_policy(self) -> bool {
-        matches!(
-            self,
+    /// Whether a fresh attempt may succeed once this cause clears.
+    pub const fn retryable(self) -> bool {
+        matches!(self, Self::LockBusy)
+    }
+
+    const fn exit_code(self) -> i32 {
+        match self {
             Self::WriteGateIncomplete
-                | Self::WriteGateRejected
-                | Self::WriteGateComparisonAmbiguous
-        )
+            | Self::WriteGateRejected
+            | Self::WriteGateComparisonAmbiguous => 1,
+            Self::BaselineConflict | Self::ContextInvalid => 2,
+            Self::LockBusy | Self::ResourceLimit => 3,
+        }
     }
 
     const fn class(self) -> &'static str {
-        if self.is_policy() {
-            "policy rejected"
-        } else {
-            "usage error"
+        match self {
+            Self::WriteGateIncomplete
+            | Self::WriteGateRejected
+            | Self::WriteGateComparisonAmbiguous => "policy rejected",
+            Self::BaselineConflict | Self::ContextInvalid => "usage error",
+            Self::LockBusy | Self::ResourceLimit => "environment error",
         }
     }
 }
@@ -70,7 +84,7 @@ pub enum OkfError {
     /// Bad usage / arguments (exit 2).
     #[error("usage error: {0}")]
     Usage(String),
-    /// A policy (exit 1) or usage (exit 2) failure with a typed reason.
+    /// A policy, usage, or environment failure with a typed reason.
     /// Displays as `<class>: <reason>: <message>`.
     #[error("{}: {reason}: {message}", reason.class())]
     Classified {
@@ -187,13 +201,7 @@ impl OkfError {
         match self {
             Self::Policy(_) => 1,
             Self::Usage(_) => 2,
-            Self::Classified { reason, .. } => {
-                if reason.is_policy() {
-                    1
-                } else {
-                    2
-                }
-            }
+            Self::Classified { reason, .. } => reason.exit_code(),
             Self::Environment(_) | Self::Io { .. } | Self::Yaml(_) => 3,
             Self::Internal(_) => 4,
         }

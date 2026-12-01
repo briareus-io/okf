@@ -58,7 +58,7 @@ body for the workflow. Resolve the reference before taking dependent action.
 A selected workflow can list missing inputs even when guidance delivery completes. Add `--token`
 when the receipt is needed. Selected workflows expose the saved queries named in their `uses_queries` lists. Include
 `--operation query` for all definitions and for query coverage in a receipt. Use
-`--json` for the full settings and provenance. On older CLIs that can validate the manifest, use `--json` and its completion record when agent format is unavailable. An unknown manifest field such as `uses_queries` requires a reader upgrade. Check a previously issued token in a separate invocation, as shown in step 5.
+`--json` for the full settings and provenance. Check a previously issued token in a separate invocation, as shown in step 5.
 
 1. Resolve the bundle and examination scope from the user's task. Registration alone does not authorize examining every bundle. When next operations are known, load global and applicable guidance together: `okf bundle context <bundle> --operation show --operation edit --operation validate --token --format agent`. Batch canonical command paths, including planned checks. A separate initial discovery call is unnecessary. Use an unselected context request when the task first needs the rule/workflow inventory. No manifest means default behavior, not an error.
 2. Check the process exit and final `Context: complete` before using agent output. For JSON, check the exit and terminal `operation-complete` record. A shared instruction file arrives in full on its first delivered record in each bundle. For JSON records with `content: shared`, resolve `instructions_ref` by kind and ID against an earlier full record for this bundle in the current stream. Retain inspected bodies when indexing full records. Apply the referring record’s own instruction role. A missing body or unresolved reference makes delivery incomplete. `tier: reference` bodies are optional: read their descriptions and expand with `--rule <id> --format agent` when useful. JSON supplies `expand_argv`. `content: summary` with `omission_reason: outside-selection` is discovery metadata, not missing mandatory delivery. Malformed manifests and missing applicable instruction files block dependent work; use explicit diagnosis/repair routes rather than silently proceeding with defaults.
@@ -66,6 +66,28 @@ when the receipt is needed. Selected workflows expose the saved queries named in
 4. For a planned mutation, request `--token` with its context and pass the value following `Context token: ` through `--context`. In JSON the value is `context-token.token`. Save the token string verbatim in a temporary file and use `--context @/tmp/okf-context-token.json` to avoid shell quoting. For multiple examined bundles, retain and pass one token per bundle. CLI token use is opt-in; this skill uses it to check previously loaded guidance before mutations. Tokens check bundle identity, covered operations, settings/ontology, loaded instructions, and selected workflow resources. They do not prove comprehension, authorize work, bind concept contents or command arguments, or replace write guards and validation.
 5. Reuse the loaded context for covered operation subsets while its dependencies remain current. `okf bundle context <bundle> --check-token @/tmp/okf-context-token.json --operation edit --json` checks without replaying instruction bodies. A supplied stale or uncovered token fails before command execution; reload the required context and reconsider the proposed action before retrying. Reload for new operations/bundles, changed workflow inputs or supporting resources, changed manifest/settings/ontology/instructions, or lost conversational context. An ordinary concept edit alone does not invalidate context. Without a token, reload at these boundaries; there is no automatic external-change detection. Token checking is a pre-execution freshness check, not a lock against later external changes. Reinspect unfamiliar or changed script content before execution.
 6. Parse guidance separately from concept, relationship, and artifact records. Incidental command-output guidance can reinforce instructions, but does not replace pre-action loading. `--guidance off` suppresses incidental display only. Never infer absence or successful delivery from an interrupted stream.
+
+For a scoped query or exact acquisition, load applicable global and operation guidance for every
+participating bundle. One scoped context request can load guidance from several bundles. Keep
+each rule or workflow's supplying bundle, selection, instruction role, and instruction body or
+resolved same-file reference. Identical text supplied by different bundles keeps each bundle's
+authority. Track unavailable or incomplete guidance independently of unavailable knowledge.
+Missing mandatory guidance blocks the work that depends on it.
+
+A current context receipt checks whether already-loaded instructions and interpretation can be
+reused. A compiled query content baseline records the query's observed dependencies for
+comparison. Use the context receipt for instruction reuse and the result baseline for source
+comparison. For a historical query, scope evidence to its reported revisions and evaluation
+time. Historical instruction bodies retain their inspection role. Load current task guidance
+separately when preparing a current action.
+
+For a fresh recipient, including a recipient whose previous context was lost, supply the
+applicable instruction bodies and their roles alongside the actual acquired passages needed for
+the decision. Preserve the passages' bundle, source and selector identity, along with unmet
+requirements and coverage gaps. Confirm that the chosen transport delivers both to the recipient.
+A saved-result render delivers the captured knowledge representation. Load and deliver applicable
+guidance separately even if the original stream carried guidance records. A receipt, a command
+invocation, or a summary alone cannot supply required text to a recipient without lookup tools.
 
 For a new bundle that does not exist yet, run initialization first, then load its context before
 further authoring. When malformed configuration prevents context loading, diagnosis and authorized
@@ -159,7 +181,7 @@ to judge the result. A complete local outgoing query can examine just the reache
 For whole-bundle inventories, validation, impact analysis, and mutation guards, use the
 workflow’s inventory or integrity command. A section supports claims within the text it returns.
 
-Use explicit named presets when useful; the first release has no automatic semantic filter defaults. Report effective predicates and completeness. Relationship kind means the authored kind in both directions; inverse-kind refers to the configured inverse. Related-concept predicates apply to the other endpoint. Keep edge predicates correlated to one relationship occurrence and distinguish graph traversal filtering from hiding display edges.
+Select a named preset explicitly to apply its relationship filters. Report effective predicates and completeness. Relationship kind means the authored kind in both directions; inverse-kind refers to the configured inverse. Related-concept predicates apply to the other endpoint. Keep edge predicates correlated to one relationship occurrence and distinguish graph traversal filtering from hiding display edges.
 
 Never apply narrowing presets to integrity checks, deletion/move dependency checks, or update-impact reports. Source absence is not established by a partial scan. Logical `okf://<bundle-id>/<path>` references resolve using the selected catalog and accepted lock, without acquisition. A logical reference is not independently pinned and does not override a conflicting `bundle_ref.snapshot` expectation.
 
@@ -176,3 +198,14 @@ Historical inspection uses the selected workspace catalog/lock and explicit bund
 ## Report
 
 State selected bundle/snapshot, guidance context identity when material, relevant preset or workflow, examined scope, created/changed artifacts, checks performed, and unresolved failures. Link generated reports explicitly; a report in `.okf-bundle/` is not discoverable through ordinary concept search. Never equate successful CLI exit, loaded guidance, or a matching commit with verification of knowledge claims.
+
+## Path bases and repository sources
+
+| Resource being inspected | Starting directory |
+| --- | --- |
+| Relative artifact argument | Bundle root by default. Supply the declaring concept via `--from` on both resolve and show for a document-relative resource. |
+| Artifact argument beginning with `/` | Bundle root. |
+| Relative `file`, `line-range`, or `markdown-heading` source | Bundle root. Omit `--from` when reading the relative path with an artifact command. |
+| `git-path` or `git-commit` source | Git worktree root. Inspect repository evidence outside the bundle with source tools at the relevant revision. |
+
+Artifact commands interpret their path argument independently of the source kind.

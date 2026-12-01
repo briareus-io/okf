@@ -194,7 +194,7 @@ impl SelectionReceipt {
             .filter(|s| !s.is_empty());
         Self::issue_at(path, id, cwd, env_bundle, env_catalog, env_overrides)
     }
-    fn issue_at(
+    pub(super) fn issue_at(
         path: Option<&str>,
         id: Option<&str>,
         cwd: PathBuf,
@@ -253,6 +253,11 @@ impl SelectionReceipt {
     }
     /// Explicit ambient selectors must agree; absence does not discard the saved origin.
     pub fn check_explicit_environment(&self) -> Result<()> {
+        self.check_explicit_catalog(None)
+    }
+
+    /// Check ambient selectors, honoring an explicitly supplied catalog first.
+    pub fn check_explicit_catalog(&self, catalog: Option<&std::ffi::OsStr>) -> Result<()> {
         let cwd = std::env::current_dir()?;
         for (name, expected, captured) in [
             (
@@ -272,7 +277,14 @@ impl SelectionReceipt {
                 self.env_overrides.as_deref(),
             ),
         ] {
-            if let Some(value) = std::env::var_os(name).filter(|s| !s.is_empty()) {
+            let value = if name == "OKF_CATALOG" {
+                catalog
+                    .map(std::ffi::OsStr::to_owned)
+                    .or_else(|| std::env::var_os(name))
+            } else {
+                std::env::var_os(name)
+            };
+            if let Some(value) = value.filter(|s| !s.is_empty()) {
                 // An unchanged relative value still refers to its issuance cwd.
                 if captured.is_some_and(|old| value == std::ffi::OsStr::new(old)) {
                     continue;
@@ -302,24 +314,49 @@ impl SelectionReceipt {
         Ok(())
     }
     pub fn check(&self) -> Result<Context> {
+        self.check_impl(None)
+    }
+
+    pub(crate) fn check_with_cache(&self, cache: &super::remote::CacheLocation) -> Result<Context> {
+        self.check_impl(Some(cache))
+    }
+
+    fn check_impl(&self, cache: Option<&super::remote::CacheLocation>) -> Result<Context> {
         if self.version != 1 {
             return Err(invalid("unsupported receipt version"));
         }
-        if self
-            .cache_root
-            .as_ref()
-            .is_some_and(|old| super::remote::cache_root().ok().as_ref() != Some(old))
-        {
-            return Err(invalid("remote cache changed"));
+        if let Some(old) = &self.cache_root {
+            let matches = cache.map_or_else(
+                || super::remote::cache_root().ok().as_ref() == Some(old),
+                |cache| {
+                    cache.as_path()
+                        == Some(super::catalog::normalize(&self.cwd.join(old)).as_path())
+                },
+            );
+            if !matches {
+                return Err(invalid("remote cache changed"));
+            }
         }
-        let ctx = context::resolve_selection_context_with(
-            self.path.as_deref(),
-            self.selector_id.as_deref(),
-            self.env_bundle.as_deref(),
-            &self.cwd,
-            self.env_catalog.as_deref(),
-            self.env_overrides.as_deref(),
-        )
+        let ctx = if let Some(cache) = cache {
+            context::resolve_selection_context_with_cache(
+                self.path.as_deref(),
+                self.selector_id.as_deref(),
+                self.env_bundle.as_deref(),
+                &self.cwd,
+                self.env_catalog.as_deref(),
+                self.env_overrides.as_deref(),
+                cache,
+            )
+        } else {
+            context::resolve_selection_context_with(
+                self.path.as_deref(),
+                self.selector_id.as_deref(),
+                self.env_bundle.as_deref(),
+                &self.cwd,
+                self.env_catalog.as_deref(),
+                self.env_overrides.as_deref(),
+            )
+        }
         .map_err(invalid)?;
         let root = ctx.primary.root.canonicalize().map_err(invalid)?;
         let (state, source, access) =
@@ -425,16 +462,26 @@ pub fn active_context(path: Option<&str>, id: Option<&str>) -> Result<Option<Con
 }
 /// Revalidate selected identity and access while the native transaction guard is held.
 pub fn check_active(root: &Path) -> Result<()> {
+    check_active_root(root, true)
+}
+
+/// Verify the selected root without requiring write access for a guarded read.
+pub(crate) fn check_active_read(root: &Path) -> Result<()> {
+    check_active_root(root, false)
+}
+
+fn check_active_root(root: &Path, write: bool) -> Result<()> {
     if STAGING.with(|s| *s.borrow() > 0) {
         return Ok(());
     }
     let receipt = ACTIVE.with(|a| a.borrow().clone());
     if let Some((receipt, _, _)) = receipt {
         if root.canonicalize().map_err(invalid)? != receipt.root {
-            return Err(invalid("mutation root conflicts with receipt"));
+            let operation = if write { "mutation" } else { "read" };
+            return Err(invalid(format!("{operation} root conflicts with receipt")));
         }
         receipt.check()?;
-        if receipt.access != "read-write" {
+        if write && receipt.access != "read-write" {
             return Err(OkfError::Policy("selected bundle is read-only".into()));
         }
     }
@@ -538,6 +585,21 @@ mod tests {
         fs::rename(cwd.join("bundle"), cwd.join("old")).unwrap();
         fs::create_dir(cwd.join("bundle")).unwrap();
         assert!(receipt.check().is_err());
+    }
+
+    #[test]
+    fn digest_revalidates_active_selection_before_creating_coordination() {
+        let (_dir, cwd) = fixture();
+        let root = cwd.join("bundle");
+        let _active = activate(select(&cwd)).unwrap();
+        fs::rename(&root, cwd.join("old")).unwrap();
+        fs::create_dir(&root).unwrap();
+        let error = crate::mutate::changeset::digest_read_only(&root).unwrap_err();
+        assert_eq!(
+            error.reason(),
+            Some(crate::error::FailureReason::ContextInvalid)
+        );
+        assert!(!root.join(transaction::LOCK).exists());
     }
 
     #[test]

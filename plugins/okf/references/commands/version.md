@@ -1,6 +1,6 @@
 # okf version
 
-Print the CLI version and the OKF spec version(s) it supports
+Print the CLI and OKF specification versions. JSON also lists supported formats and capabilities
 
 ```sh
 okf version --json
@@ -8,8 +8,10 @@ okf version --json
 
 _No arguments._
 
-Output stream: `version`.
+## JSON output
 
-[Global options](../globals.md) supported here: `--json`.
+`version`
+
+[Global options and command support](../globals.md#options-for-version)
 
 

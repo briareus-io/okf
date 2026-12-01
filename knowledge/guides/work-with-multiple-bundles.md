@@ -3,8 +3,6 @@ type: Guide
 audience: user
 uses:
 - /commands/query
-- /commands/init
-- /commands/add
 - /commands/catalog
 - /commands/search
 - /commands/edit
@@ -18,60 +16,13 @@ description: Register local bundles and request cross-bundle examination deliber
 # Work with multiple bundles
 
 A product overview refers to a retention rule owned by a policy team. You can keep each
-team's knowledge in a separate bundle and still inspect the relationship. Start in an empty
-working directory. Run each command from the directory that will contain the two bundles.
+team's knowledge in a separate bundle and still inspect the relationship. The product overview can
+tell you a policy exists. The policy team’s own record supplies the retention period.
 
-## Create two bundles and a local catalog
-
-Create the product bundle.
-
-```sh
-okf init product
-```
-
-Create its sibling, the policy bundle.
-
-```sh
-okf init policy
-```
-
-Give each bundle a concept containing the word “retention”. That shared term lets you see
-which bundles a search examined.
-
-```sh
-okf add notes/overview product --type Note --title "Product overview" --description "Product responsibilities" --body "Product teams follow the shared retention rule."
-```
-
-Add the rule to the policy team's bundle.
-
-```sh
-okf add policies/retention policy --type Policy --title "Retention rule" --description "Retention requirements" --body "Keep sample records for 30 days."
-```
-
-Register the two sibling directories in a workspace catalog.
-
-**File: `okf-catalog.yaml`**
-
-```yaml
-catalog_version: 2
-default_bundle: demo.product
-bundles:
-  demo.product:
-    location: {type: directory, path: product}
-  demo.policy:
-    location: {type: directory, path: policy}
-```
-
-Inspect the registrations.
-
-```sh
-okf catalog --json
-```
-
-Expect two available registrations. The CLI discovers `okf-catalog.yaml` from the working
-directory upward. Each location is relative to the catalog. Use distinct, non-overlapping
-roots for separate registrations. For an older workspace configured with TOML, see the
-[migration guide](../reference/migrations/0.6.0.md).
+Use a disposable copy of the
+[two-team workspace](../.okf-bundle/examples/work-with-multiple-bundles/README.md). Run the commands
+from the directory containing its catalog. The catalog gives each team a stable identity even if its
+checkout moves.
 
 ## Observe selection before extending scope
 
@@ -87,9 +38,19 @@ Now include the policy bundle in examination scope.
 okf search --bundle-id demo.product --scope-bundle demo.policy --text retention --json
 ```
 
-Expect a second result, the retention rule. The query summary and scope records identify the
+The first result is `/notes/overview` in `demo.product`. The wider search also returns
+`/policies/retention` in `demo.policy`; that record says to keep sample records for 30 days. The
+query summary and scope records identify the
 examined bundles and the number of matches. To select by path instead of catalog ID, give
 search the bundle directory as its positional argument.
+
+## How the two bundles are selected
+
+The [catalog](../.okf-bundle/examples/work-with-multiple-bundles/okf-catalog.yaml) registers the
+product and policy directories. Inspect their IDs and availability with `okf catalog --json`. To
+register your own directories, follow the
+[catalog setup](../.okf-bundle/examples/work-with-multiple-bundles/README.md). The first search used
+one registration. The second deliberately added the policy team’s bundle to the examination scope.
 
 ## Add a cross-bundle link and inspect it
 

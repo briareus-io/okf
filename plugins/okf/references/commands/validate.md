@@ -8,15 +8,15 @@ okf validate knowledge --profile bundle
 
 | Argument | Type | Required | Description |
 |----------|------|----------|-------------|
-| `<bundle>` | positional | no | — |
-| `--profile <value>` | string | no | Core preserves OKF v0.2 file boundaries; bundle excludes the support namespace (default: `core`) |
+| `<bundle>` | positional | no | Path to the bundle directory. Omit to use the selected bundle |
+| `--profile <value>` | string | no | Core preserves OKF v0.2 file boundaries; bundle excludes the support namespace. Choices: `core`, `bundle` (default: `core`) |
 
-Output stream: `violation,validation-profile`.
+## JSON output
+
+`violation`, [validation-profile](../records/validation-profile.md)
 
 NDJSON starts with [operation-start](../records/operation-start.md) and ends with [operation-complete](../records/operation-complete.md). Check the trailer and process exit.
 
-Record shapes: [validation-profile](../records/validation-profile.md).
-
-[Global options](../globals.md) supported here: `--bundle-id`, `--catalog`, `--context`, `--guidance`, `--json`, `--selection`.
+[Global options and command support](../globals.md#options-for-validate)
 
 

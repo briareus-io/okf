@@ -4,8 +4,7 @@
 //! `type`, `title` and `description`, then fills the type's required OKF built-ins (`requires`),
 //! its required custom `fields`, and its required reference keys with empty placeholders. With
 //! `--attested` it scaffolds the exact OKF `Attested Computation` type and requires `runtime`.
-//! The concept is written via the semantic-preservation [`write_concept`] path, so
-//! even a scaffold round-trips cleanly. `add` refuses to overwrite an existing file.
+//! The writer validates the scaffold before publication. `add` refuses to overwrite an existing file.
 //!
 //! Placeholders are intentionally empty/typed-neutral (empty string, `false`, `0`, empty list,
 //! or empty map). Required enums are omitted so validation can flag them instead of guessing.

@@ -100,27 +100,15 @@ fn commit(root: &Path) -> String {
 }
 fn structured() -> tempfile::TempDir {
     let d = tempfile::tempdir().unwrap();
-    let doc = include_str!("../../../knowledge/guides/query-structured-records.md");
-    let ontology = doc
-        .split("```yaml\n# ontology.yaml\n")
-        .nth(1)
-        .unwrap()
-        .split("```")
-        .next()
-        .unwrap();
-    let concept = doc
-        .split("```markdown\n---\ntype: Procedure")
-        .nth(1)
-        .unwrap()
-        .split("```")
-        .next()
-        .unwrap();
-    write(d.path(), "ontology.yaml", ontology);
-    write(
-        d.path(),
-        "procedures/onboarding.md",
-        &format!("---\ntype: Procedure{concept}"),
-    );
+    let example = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../knowledge/.okf-bundle/examples/query-structured-records/product");
+    for file in ["ontology.yaml", "procedures/onboarding.md"] {
+        write(
+            d.path(),
+            file,
+            &std::fs::read_to_string(example.join(file)).unwrap(),
+        );
+    }
     write(
         d.path(),
         "policies/access-control.md",

@@ -17,90 +17,61 @@ last_modified: 2026-10-04T20:39:29Z
 ---
 # okf search
 
-Searches concepts by type, tag, free text, and/or frontmatter field, returning matching concept
-records in deterministic relevance order by default.
+Find concepts by words in their IDs, titles, descriptions, or bodies. Combine `--text` with a type, tag, or metadata filter to narrow the results.
 
-Text search is case-insensitive. The default `phrase` mode matches reader-visible Markdown as
-well as literal source: whitespace and soft line wraps within a paragraph are equivalent, and
-inline formatting or link destinations do not interrupt visible phrases. Repeated `--text`
-phrases combine with AND. Use `--match all` or `--match any` for token matching and `--match
-literal` when Markdown source characters must match exactly.
+## Example
 
-Use `--in` to restrict text matching to `id`, `title`, `description`, `body`, and/or
-arbitrary `frontmatter` values. Results rank exact ID/title matches above description,
-frontmatter, and body matches; `--sort id` restores concept-ID order, while `--limit` is
-applied after every filter and sorting step.
-
-JSON results retain the concept record at the top level and add `search.score` plus bounded
-`search.matches` evidence. Each match reports its query unit, field, snippet, and a one-based
-serialized document line for body matches (`null` for metadata), directly usable with `show
---lines`.
+Find guides whose titles or bodies contain both words, even when the words occur apart.
 
 ```sh
-okf search ./knowledge --text "travel policy" --text reimbursement
-okf search ./knowledge --text "travel reimbursement" --match all --in title,body
-okf search ./knowledge --text owner --in frontmatter --sort id --limit 20 --json
+okf search knowledge --type Guide --text "saved query" --match all --in title,body
 ```
 
-Structured queries retain literal-key `--field` compatibility while `--facet-filter` parses
-selectors and nonnull typed JSON operands. Repeated conditions combine with AND; `in` supplies
-alternatives within one condition. Missing/null values do not satisfy negative membership, while
-a present empty list can. Objects and incompatible operand types are diagnosed without coercion.
+The default `phrase` mode is case-insensitive and matches both reader-visible Markdown and literal source. Inline formatting, link destinations, and soft line wraps within a paragraph do not break a visible phrase. Repeated `--text` phrases must all match. Use `--match any` for any token or `--match literal` to match Markdown source characters.
 
-`--project` emits separate projection records; views/columns do not overwrite frontmatter.
-`--facets --json` aggregates matching documents before the page and preserves scan completeness.
-`--offset` requires a positive `--limit`; `--scan-limit` and `--full-scan` conflict. Related expansion
-is opt-in, one hop and outbound; selected relationship occurrences keep their attributes and
-qualified target identities. Explicit scope bounds available targets and result claims.
+Add `frontmatter` to `--in` to search arbitrary metadata values. Results rank exact ID and title matches above matches in descriptions, frontmatter, and bodies. Use `--sort id` for ID order. OKF sorts all matches before it applies `--limit`.
 
-## Filter expanded relationships
+With `--json`, each concept record includes `search.score` and `search.matches`. A match includes the phrase or token, field, and snippet. For a body match, pass its one-based document line to [show](show.md) with `--lines`. Metadata matches have a null line.
 
-Expansion-specific options such as `--expand-kind`, `--expand-edge-filter`, and
-`--expand-related-filter` select expanded occurrences. They do not remove primary concept hits.
-Apply these predicates before expansion limits and retain separate expansion completeness evidence.
-Primary query filters and presets remain separate from expansion filtering.
+For an exact metadata key use `--field`. For typed conditions use `--facet-filter`. Facets count matches before pagination. Relationship expansion filters only the outbound items attached to each hit. See [Query structured records](../guides/query-structured-records.md) for worked examples.
+
+Repeated facet conditions must all match. Use `in` for alternatives within one condition. Missing and null values do not satisfy negative membership tests, while a present empty list can. OKF reports incompatible types instead of converting them. Use `--project` for separate projection records. Display views and columns preserve the authored frontmatter.
 
 ## Arguments
 
 | Argument | Type | Required | Description |
 |----------|------|----------|-------------|
-| `--preset <value>` | string | no | — |
-| `--clear-filter <value>` | list<string> | no | — |
-| `--expand-kind <value>` | list<string> | no | — |
-| `--expand-inverse-kind <value>` | list<string> | no | — |
-| `--expand-related-type <value>` | list<string> | no | — |
-| `--expand-edge-filter <value>` | list<string> | no | — |
-| `--expand-related-filter <value>` | list<string> | no | — |
-| `<bundle>` | positional | no | Bundle directory (explicit, then $OKF_BUNDLE, nearest okf.toml, or current directory) |
+| `<bundle>` | positional | no | Bundle directory |
 | `--type <value>` | string | no | Filter by exact concept `type` |
 | `--tag <value>` | string | no | Filter by membership in the concept's `tags` |
-| `--text <value>` | list<string> | no | Text query (repeatable). Repeated phrases use AND semantics by default |
-| `--match <value>` | string | no | Text matching: phrase (default), all tokens, any token, or literal source text (default: `phrase`) |
-| `--in <value>` | list<string> | no | Text fields to search (comma-separated or repeatable) (default: `id,title,description,body`) |
-| `--sort <value>` | string | no | Result order: deterministic relevance (default) or concept id (default: `relevance`) |
+| `--text <value>` | repeatable text | no | Text query (repeatable). Repeated phrases use AND semantics by default |
+| `--match <value>` | string | no | Text matching: phrase, all tokens, any token, or literal source text (default: `phrase`) |
+| `--in <value>` | repeatable text | no | Text fields to search (comma-separated or repeatable). Choices: `id`, `title`, `description`, `body`, `frontmatter` (default: `id,title,description,body`) |
+| `--sort <value>` | string | no | Result order: deterministic relevance or concept id (default: `relevance`) |
 | `--limit <value>` | int | no | Return at most this many results after all filters and sorting |
-| `--field <value>` | list<string> | no | Filter by a frontmatter field, `key=value` (repeatable; AND) |
-| `--facet-filter <value>` | list<string> | no | Typed selector condition: =, !=, [not] in, exists, absent, is [not] null; join with OR (repeatable; AND) |
-| `--facets` | bool | no | Emit JSON facets over all matches, before pagination (default: `false`) |
-| `--facet <value>` | list<string> | no | Facet selector (repeatable); does not bypass high cardinality guard |
+| `--field <value>` | repeatable text | no | Filter by a frontmatter field, `key=value` (repeatable; AND) |
+| `--facet-filter <value>` | repeatable text | no | Typed selector condition: =, !=, [not] in, exists, absent, is [not] null; join with OR (repeatable; AND) |
+| `--facets` | flag | no | Emit JSON facets over all matches, before pagination |
+| `--facet <value>` | repeatable text | no | Facet selector (repeatable); does not bypass high cardinality guard |
 | `--offset <value>` | int | no | Start page at this nonnegative offset; requires a positive limit |
 | `--scan-limit <value>` | int | no | Maximum examined documents across scope (positive) |
-| `--full-scan` | bool | no | Examine the entire selected scope without a document scan budget (default: `false`) |
-| `--project <value>` | list<string> | no | Explicit metadata projection selector (repeatable). Computed fields: $id, $bundle, $version, $trust_tier, $effective_status |
-| `--no-align` | bool | no | Render concept tables with tab-separated cells and no padding (default: `false`) |
-| `--columns <value>` | list<string> | no | Human output column selector (repeatable) |
+| `--full-scan` | flag | no | Examine the entire selected scope without a document scan budget |
+| `--project <value>` | repeatable text | no | Explicit metadata projection selector (repeatable). Computed fields: $id, $bundle, $version, $trust_tier, $effective_status |
+| `--no-align` | flag | no | Render concept tables with tab-separated cells and no padding |
+| `--columns <value>` | repeatable text | no | Human output column selector (repeatable) |
 | `--view <value>` | string | no | Named bundle display view |
-| `--expand <value>` | list<string> | no | Expand selected outbound relationship rule (repeatable) |
-| `--no-expand` | bool | no | Disable configured human view expansion (default: `false`) |
-| `--target-field <value>` | list<string> | no | Metadata selector for related targets (repeatable) |
+| `--no-expand` | flag | no | Disable configured human view expansion |
 | `--expansion-edges <value>` | int | no | Maximum edge occurrences per primary hit (1..100) (default: `10`) |
 | `--expansion-targets <value>` | int | no | Maximum distinct target payloads per query (1..1000) (default: `100`) |
 | `--expansion-bytes <value>` | int | no | Maximum serialized expansion bytes (1..1048576) (default: `262144`) |
+| `--preset <value>` | string | no | Apply a named list or search preset from the bundle manifest before command-line filters |
+| `--clear-filter <value>` | repeatable text | no | Drop an inherited query filter: type, tag, text, field, or facet-filter. Repeat for additional categories |
+| `--expand-kind <value>` | repeatable text | no | During relationship expansion, keep edges with this authored relationship label |
+| `--expand-inverse-kind <value>` | repeatable text | no | During expansion, keep edges with this inverse label in the ontology |
+| `--expand-related-type <value>` | repeatable text | no | During expansion, keep related concepts with this exact type |
+| `--expand-edge-filter <value>` | repeatable text | no | During expansion, require a condition on the relationship’s attributes, e.g. 'required=true' |
+| `--expand-related-filter <value>` | repeatable text | no | During expansion, require a condition on the related concept’s metadata, e.g. 'audience=user' |
+| `--expand <value>` | repeatable text | no | Expand selected outbound relationship rule (repeatable) |
+| `--target-field <value>` | repeatable text | no | Metadata selector for related targets (repeatable) |
 
-Global `--json` requests NDJSON. The optional trailing `bundle` positional is a path; `--bundle-id` selects a catalog identity. Selection uses explicit path or ID, `$OKF_BUNDLE` (path), registered containing bundle, configured default, sole catalog entry, then uncataloged cwd. Selection and examination scope are separate.
-
-Output stream: `query-filters,concept,concept-identity,scope,projection,query-summary,facet,facet-excluded,relationship,related-concept,expansion-summary,warning`.
-
-Supported global options: `--bundle-id`, `--bundle-revision`, `--catalog`, `--catalog-scope`, `--context`, `--guidance`, `--json`, `--revision`, `--scope-bundle`, `--selection`, `--workspace-revision`.
-
-The positional argument is the bundle, never query text. Text requires `--text`; structured filters work without it. No filters means inventory. Text-search JSON adds `search.score` and bounded `search.matches` to metadata records, not full bodies. Structured-only search has no text-match evidence. `--in title,description` narrows the default fields; adding `frontmatter` broadens them. Empty results exit successfully and establish only that this query found no matches. Check query-summary and warning records: after a complete scan, repeat with the returned `next_offset` while `has_more` is true. Keep scope, filters, sort, revisions and interpretation consistent across pages. Incomplete scans cannot establish absence, exact totals, or globally ordered pages. --limit does not reduce scan work; offset requests rescan without shared query caches. Separate nested filters may match different list records; inspect concrete occurrences before attributing their combined conditions to one relationship. Expansion completeness and facet truncation are independent of primary scan completeness.
+[Global options and command support](../reference/cli-contracts.md#options-for-search)

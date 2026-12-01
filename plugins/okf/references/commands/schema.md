@@ -8,8 +8,10 @@ okf schema --json
 
 _No arguments._
 
-Output stream: `schema,command`.
+## JSON output
 
-[Global options](../globals.md) supported here: `--json`.
+`schema`, `command`
+
+[Global options and command support](../globals.md#options-for-schema)
 
 

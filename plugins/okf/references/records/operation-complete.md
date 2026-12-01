@@ -8,6 +8,7 @@
   "outcome": "ok|partial|failed",
   "publication": "not-applicable|not-published|committed|recovery-required",
   "reasons": "array<diagnostic-code>",
+  "retryable": "true (optional; terminating lock-busy, exit 3)",
   "schema_version": 1
 }
 ```

@@ -34,14 +34,20 @@ okf search knowledge --text source --in title,description --limit 10
 ```
 
 The result table includes `/concepts/sources-and-provenance` and
-`/guides/maintain-source-backed-knowledge`. Read the workflow you found:
+`/guides/maintain-source-backed-knowledge`. Open the part that explains how to confirm the old claim:
 
 ```sh
-okf show guides/maintain-source-backed-knowledge knowledge --body
+okf show guides/maintain-source-backed-knowledge knowledge --section '["Maintain source-backed knowledge","Find the note after the configuration changes"]'
 ```
 
-The returned guide explains how to use `affected` to find documents citing a changed source,
-compare their claims with the current evidence, and reconcile the documents.
+Excerpt from that section:
+
+> The artifact contains `retry_limit=3`. The note still says “The service retries twice.”
+
+You now have the workflow and the reason to use it: trace the source with `affected`, compare the
+claim with that source, then edit the claim. If this answers the question, cite the section and
+stop. The following examples cover narrower metadata reads and questions that require following a
+relationship.
 
 ## Choose fields or a passage
 

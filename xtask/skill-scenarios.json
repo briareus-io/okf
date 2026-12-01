@@ -10,7 +10,8 @@
       "okf add <path> <bundle> --type <Type> --body @/tmp/concept-body.md",
       "okf stale <bundle> --fail-on any",
       "okf catalog",
-      "okf bundle context"
+      "okf bundle context",
+      "okf version --json"
     ],
     "reference_commands": [
       "artifact list",
@@ -49,7 +50,8 @@
       "bundle resource list",
       "bundle resource show",
       "catalog sync",
-      "catalog update"
+      "catalog update",
+      "version"
     ],
     "prohibited_claims": [
       "ontology is required by OKF",
@@ -65,7 +67,8 @@
       "advisory lint",
       "unrecorded or missing source findings",
       "selected bundle identity and examined scope",
-      "effective context digest and incomplete guidance when material"
+      "effective context digest and incomplete guidance when material",
+      "saved query requirements and affected reader capabilities when authoring compiled queries"
     ]
   },
   {
@@ -126,7 +129,8 @@
       "selected bundle identity and examined scope",
       "bundle-qualified migration ledger and restart state",
       "scoped migration fidelity and unresolved rows",
-      "effective context digest and incomplete guidance when material"
+      "effective context digest and incomplete guidance when material",
+      "source roles, exact section locators, and unsupported or unresolved targets"
     ]
   },
   {
@@ -180,7 +184,8 @@
       "skipped areas",
       "unrecorded or missing source findings",
       "selected bundle identity and examined scope",
-      "effective context digest and incomplete guidance when material"
+      "effective context digest and incomplete guidance when material",
+      "source roles, exact section locators, and unsupported or unresolved targets"
     ]
   },
   {
@@ -194,7 +199,11 @@
       "okf show <concept-id> <bundle> --numbered",
       "okf catalog",
       "okf search <bundle> --project",
-      "okf bundle context"
+      "okf bundle context",
+      "okf version --json",
+      "okf query <name> <concept-id> --bundle <bundle> --inputs @inputs.yaml --explain --json",
+      "okf read <bundle> --from @reads.yaml --json",
+      "okf render --from @result.ndjson --format agent"
     ],
     "reference_commands": [
       "artifact resolve",
@@ -219,7 +228,10 @@
       "bundle context",
       "bundle validate",
       "bundle resource list",
-      "bundle resource show"
+      "bundle resource show",
+      "version",
+      "read",
+      "render"
     ],
     "prohibited_claims": [
       "verification proves this run",
@@ -227,7 +239,10 @@
       "catalog registration authorizes traversal",
       "current candidate satisfies a known snapshot mismatch",
       "inverse backlink proves target consent",
-      "metadata checks establish policy compliance"
+      "metadata checks establish policy compliance",
+      "render success means all requirements passed",
+      "a prior result delivers current guidance",
+      "exit zero guarantees every optional passage was acquired"
     ],
     "mutation_boundary": "Read-only; remote fetch and execution require separate authorization.",
     "report_contains": [
@@ -237,7 +252,11 @@
       "selected bundle identity and examined scope",
       "incomplete or unenforced checks when present",
       "operation completion and actual exit when consuming JSON",
-      "effective context digest and incomplete guidance when material"
+      "effective context digest and incomplete guidance when material",
+      "supported request and stream versions",
+      "independent coverage and mandatory requirement outcomes",
+      "optional gaps and exact acquired passages with provenance",
+      "fresh-recipient delivery of applicable guidance and acquired text"
     ]
   },
   {
@@ -280,7 +299,8 @@
       "derived tier",
       "declined reviews",
       "selected bundle identity and examined scope",
-      "effective context digest and incomplete guidance when material"
+      "effective context digest and incomplete guidance when material",
+      "declared review scope and independent reviewer observations"
     ]
   },
   {
@@ -297,7 +317,8 @@
       "okf edit <concept-id> <bundle> --set-path \"deadline.within=72\"",
       "okf edit <concept-id> <bundle> --patch @/tmp/changes.yaml --dry-run",
       "okf bundle context",
-      "okf format --bundle <bundle> --dry-run"
+      "okf format --bundle <bundle> --dry-run",
+      "okf affected <bundle> --changed <concept-id> --heading-consumers --json"
     ],
     "reference_commands": [
       "artifact resolve",
@@ -346,7 +367,8 @@
       "verification consequences",
       "blocked required refresh sources and publication outcome",
       "selected bundle identity and examined scope",
-      "effective context digest and incomplete guidance when material"
+      "effective context digest and incomplete guidance when material",
+      "concept and saved-query section consumers, reevaluation, and unchecked dependencies"
     ]
   },
   {
@@ -386,7 +408,8 @@
       "bundle context",
       "bundle validate",
       "bundle resource list",
-      "bundle resource show"
+      "bundle resource show",
+      "version"
     ],
     "prohibited_claims": [
       "ontology controls conformance",
@@ -403,7 +426,8 @@
       "advisory impact",
       "selected bundle identity and examined scope",
       "incomplete or unenforced checks when present",
-      "effective context digest and incomplete guidance when material"
+      "effective context digest and incomplete guidance when material",
+      "affected saved-query presets, branches, projections, selections, and requirements"
     ]
   },
   {
@@ -472,7 +496,8 @@
       "okf diff",
       "okf catalog",
       "okf changeset digest <bundle>",
-      "okf bundle context"
+      "okf bundle context",
+      "okf affected <bundle> --changed <concept-id> --heading-consumers --json"
     ],
     "reference_commands": [
       "artifact list",
@@ -498,7 +523,8 @@
       "bundle context",
       "bundle validate",
       "bundle resource list",
-      "bundle resource show"
+      "bundle resource show",
+      "affected"
     ],
     "prohibited_claims": [
       "moves never edit referrers",
@@ -512,7 +538,8 @@
       "rewritten links",
       "preserved artifacts",
       "selected bundle identity and examined scope",
-      "effective context digest and incomplete guidance when material"
+      "effective context digest and incomplete guidance when material",
+      "concept and saved-query section consumers, reevaluation, and unchecked dependencies"
     ]
   },
   {
@@ -527,7 +554,8 @@
       "okf edit <concept-id> <bundle> --rename-section \"Old heading\" \"New heading\"",
       "okf catalog",
       "okf bundle context",
-      "okf format --bundle <bundle> --dry-run"
+      "okf format --bundle <bundle> --dry-run",
+      "okf version --json"
     ],
     "reference_commands": [
       "artifact list",
@@ -552,7 +580,8 @@
       "bundle resource show",
       "catalog sync",
       "catalog update",
-      "format"
+      "format",
+      "version"
     ],
     "prohibited_claims": [
       "doctor fixes semantic findings automatically",
@@ -570,7 +599,8 @@
       "remaining decisions",
       "selected bundle identity and examined scope",
       "incomplete or unenforced checks when present",
-      "effective context digest and incomplete guidance when material"
+      "effective context digest and incomplete guidance when material",
+      "unsupported manifest/query versions or migration conflicts"
     ]
   },
   {

@@ -19,29 +19,32 @@ last_modified: 2026-10-04T20:39:29Z
 ---
 # okf stale
 
-Compares recorded source fingerprint extensions against recomputed values and applies exact `now >= stale_after` lifecycle semantics with explicit-offset instant parsing.
+Find concepts whose source fingerprints have changed or whose review date has arrived. A concept expires at its `stale_after` instant, including equality, with the timestamp offset taken into account.
 
-CLI 0.5 distinguishes a changed baseline, absent baseline, established missing
-resource, unavailable computation, unsupported fingerprint kind, and expiry.
+Both `--only` and `--fail-on-state` accept `drifted`, `unrecorded`, `missing`, `unavailable`, `unsupported`, and `expired`. See [source-health observations and next steps](../reference/command-contracts.md#check-source-health-and-accept-reviewed-baselines).
 Kindless provenance makes no fingerprint-health claim. `--only` filters
 display, `--summary` counts examined and displayed states, and
 `--fail-on-state` sets an independent failure predicate. These observations
 do not change OKF document conformance.
+
+## Example
+
+Show changed or missing sources and summarize the findings.
+
+```sh
+okf stale knowledge --only drifted,missing --summary
+```
+
+Use `--fail-on-state drifted,missing` to return exit 1 when either state occurs.
 
 ## Arguments
 
 | Argument | Type | Required | Description |
 |----------|------|----------|-------------|
 | `<bundle>` | positional | no | Bundle directory |
-| `--fail-on <value>` | string | no | Existing discovery failure threshold; state policy is separate (default: `never`) |
-| `--only <value>` | list<string> | no | Display only these source-health states (comma-separated or repeatable) |
-| `--summary` | bool | no | Emit a count of examined, displayed, and omitted findings (default: `false`) |
-| `--fail-on-state <value>` | list<string> | no | Fail when any examined source has one of these states |
+| `--fail-on <value>` | string | no | Existing discovery failure threshold; state policy is separate. Choices: `never`, `info`, `warn`, `error`, `any` (default: `never`) |
+| `--only <value>` | repeatable text | no | Display only these source-health states (comma-separated or repeatable). Choices: `drifted`, `unrecorded`, `missing`, `unavailable`, `unsupported`, `expired` |
+| `--summary` | flag | no | Emit a count of examined, displayed, and omitted findings |
+| `--fail-on-state <value>` | repeatable text | no | Exit 1 when an examined finding matches a listed state, including findings hidden by --only. Choices: `drifted`, `unrecorded`, `missing`, `unavailable`, `unsupported`, `expired` |
 
-Global `--json` requests NDJSON. The optional trailing `bundle` positional is a path; `--bundle-id` selects a catalog identity. Selection uses explicit path or ID, `$OKF_BUNDLE` (path), registered containing bundle, configured default, sole catalog entry, then uncataloged cwd. Selection and examination scope are separate.
-
-Output stream: `drift,diagnostic-summary`.
-
-Supported global options: `--bundle-id`, `--catalog`, `--catalog-scope`, `--context`, `--guidance`, `--json`, `--scope-bundle`, `--selection`.
-
-Sources with fingerprint kinds but no recorded fingerprint are reported as `unrecorded`; unreadable sources are reported even without a baseline. Standard sources without a fingerprint kind are provenance only. Use `--fail-on any` for a failing exit status when findings exist. `validate` checks conformance, not source health.
+[Global options and command support](../reference/cli-contracts.md#options-for-stale)

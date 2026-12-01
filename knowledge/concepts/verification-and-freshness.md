@@ -9,9 +9,10 @@ sources:
 ---
 # Verification and freshness
 
-Trust tiers are derived from recorded verification actors: `human:` actors yield human-reviewed,
-other actors yield machine-confirmed, and no verification yields unverified. These are labels
-for recorded evidence, not authentication of the actor or guarantees of truth.
+A verification event needs a valid actor in `by` and a parseable timestamp in `at`.
+Any valid event from a `human:` actor gives the document the `human-reviewed` tier.
+Events from other valid actors give it `machine-confirmed` when there is no human event.
+With no valid event its tier is `unverified`. These labels describe the recorded review.
 
 Inspect lifecycle separately: absent `status` means stable; a concept can be draft or deprecated,
 and `stale_after` can expire. Compare generation and verification times before treating a past

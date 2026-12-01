@@ -23,6 +23,8 @@ pub struct LintSettings {
     pub source_unrecorded: Option<String>,
     pub broken_link: Option<String>,
     pub invalid_reference: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub heading_reference: Option<String>,
     pub missing_title: Option<String>,
     pub frontmatter_order: Option<String>,
     pub missing_description: Option<String>,
@@ -215,18 +217,25 @@ struct OverrideSettings {
 
 // Apply only authored lint keys. Collections such as index_exclude are one setting.
 fn apply_overrides(settings: &mut BundleSettings) -> Result<BTreeMap<String, String>> {
+    let path = std::env::var_os("OKF_SETTINGS_OVERRIDES").map(PathBuf::from);
+    apply_overrides_from(settings, path.as_deref())
+}
+
+fn apply_overrides_from(
+    settings: &mut BundleSettings,
+    path: Option<&Path>,
+) -> Result<BTreeMap<String, String>> {
     let mut origins = BTreeMap::new();
-    let Some(path) = std::env::var_os("OKF_SETTINGS_OVERRIDES") else {
+    let Some(path) = path else {
         return Ok(origins);
     };
-    let path = PathBuf::from(path);
     let error = |message: String| {
         OkfError::Usage(format!(
             "OKF_SETTINGS_OVERRIDES {}: {message}",
             path.display()
         ))
     };
-    let bytes = std::fs::read(&path).map_err(|e| error(e.to_string()))?;
+    let bytes = std::fs::read(path).map_err(|e| error(e.to_string()))?;
     let file: OverrideFile = yaml_serde::from_slice(&bytes).map_err(|e| error(e.to_string()))?;
     let mut merged = yaml_serde::to_value(&settings.lint).map_err(|e| error(e.to_string()))?;
     for (key, value) in file.settings.lint {
@@ -252,11 +261,21 @@ fn apply_overrides(settings: &mut BundleSettings) -> Result<BTreeMap<String, Str
 }
 
 fn resolve_settings(context: &Context, root: &Path) -> Result<EffectiveSettings> {
-    let abs = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+    let loaded = super::manifest::load(root)?;
+    let overrides = std::env::var_os("OKF_SETTINGS_OVERRIDES").map(PathBuf::from);
+    resolve_settings_with(context, root, loaded.as_ref(), overrides.as_deref())
+}
+
+fn resolve_settings_with(
+    context: &Context,
+    root: &Path,
+    loaded: Option<&super::manifest::LoadedManifest>,
+    overrides: Option<&Path>,
+) -> Result<EffectiveSettings> {
     let id = context
         .catalog
         .as_ref()
-        .and_then(|c| c.entries.values().find(|e| e.root == abs))
+        .and_then(|catalog| catalog.entry_for_root(root))
         .map(|e| e.id.clone());
     let table = context
         .config
@@ -271,12 +290,12 @@ fn resolve_settings(context: &Context, root: &Path) -> Result<EffectiveSettings>
             t.get(key)
         }
     });
-    let loaded = super::manifest::load(root)?;
     let mut legacy_value = legacy
         .map(yaml_serde::to_value)
         .transpose()
         .map_err(|e| OkfError::Usage(e.to_string()))?
         .unwrap_or_else(|| yaml_serde::Value::Mapping(Default::default()));
+    validate_legacy_settings_value(&legacy_value)?;
     let base = context
         .config_path
         .as_ref()
@@ -292,8 +311,9 @@ fn resolve_settings(context: &Context, root: &Path) -> Result<EffectiveSettings>
                 .into_owned(),
         );
     }
-    if let Some(manifest) = &loaded {
+    if let Some(manifest) = loaded {
         let mut portable = manifest.settings_value.clone();
+        validate_legacy_query_overlap(&legacy_value, &portable)?;
         if let Some(value) = portable.get_mut("ontology")
             && let Some(path) = value.as_str()
         {
@@ -308,7 +328,11 @@ fn resolve_settings(context: &Context, root: &Path) -> Result<EffectiveSettings>
     let mut settings: BundleSettings = yaml_serde::from_value(legacy_value)
         .map_err(|e| OkfError::Usage(format!("invalid effective bundle settings: {e}")))?;
     validate_settings(&settings)?;
-    let override_origins = apply_overrides(&mut settings)?;
+    let override_origins = apply_overrides_from(&mut settings, overrides)?;
+    validate_manifest_version(
+        &settings,
+        loaded.map_or(1, |loaded| loaded.manifest.manifest_version),
+    )?;
     let base = context
         .config_path
         .as_ref()
@@ -356,6 +380,62 @@ pub fn load_in(context: &Context, root: &Path) -> Result<(EffectiveSettings, Opt
         .map(|p| load::load_ontology(p))
         .transpose()?;
     Ok((effective, ontology))
+}
+
+/// Resolve effective settings and their ontology using only captured invocation inputs.
+pub fn load_in_with(
+    context: &Context,
+    root: &Path,
+    overrides: Option<&Path>,
+    commands: Option<&[String]>,
+) -> Result<(EffectiveSettings, Option<Ontology>)> {
+    Ok(observe_in(context, root, overrides, commands)?.interpretation)
+}
+
+/// Resolve effective settings using only captured invocation inputs.
+pub fn for_context_with(
+    context: &Context,
+    root: &Path,
+    overrides: Option<&Path>,
+    commands: Option<&[String]>,
+) -> Result<EffectiveSettings> {
+    Ok(load_in_with(context, root, overrides, commands)?.0)
+}
+
+#[derive(Debug)]
+pub(crate) struct ObservedSettings {
+    pub(crate) interpretation: (EffectiveSettings, Option<Ontology>),
+    pub(crate) manifest_digest: Option<String>,
+    pub(crate) guidance_display: Option<super::manifest::DisplaySettings>,
+}
+
+pub(crate) fn observe_in(
+    context: &Context,
+    root: &Path,
+    overrides: Option<&Path>,
+    commands: Option<&[String]>,
+) -> Result<ObservedSettings> {
+    let loaded = super::manifest::load_with_commands(root, commands)?;
+    let mut effective = resolve_settings_with(context, root, loaded.as_ref(), overrides)?;
+    let ontology = if let Some(path) = &effective.ontology_path {
+        let bytes = std::fs::read(path).map_err(|error| {
+            OkfError::io_with(
+                format!("cannot read ontology {}: {error}", path.display()),
+                error,
+            )
+        })?;
+        let text = std::str::from_utf8(&bytes)
+            .map_err(|error| OkfError::Yaml(format!("{}: {error}", path.display())))?;
+        effective.ontology_digest = Some(crate::fingerprint::canonicalize::sha256_hex(&bytes));
+        Some(load::parse_ontology(text).map_err(|error| error.at_path(path))?)
+    } else {
+        None
+    };
+    Ok(ObservedSettings {
+        interpretation: (effective, ontology),
+        manifest_digest: loaded.as_ref().map(|manifest| manifest.digest.clone()),
+        guidance_display: loaded.map(|manifest| manifest.manifest.guidance.display),
+    })
 }
 
 enum HistoricalFile {
@@ -410,9 +490,37 @@ fn historical(root: &Path, path: &Path, revision: &str) -> Result<HistoricalFile
     })?;
     Ok(HistoricalFile::Bytes(bytes))
 }
+/// A named definition in `settings.saved_queries`. The query's own version selects its grammar.
+/// A manifest v2 can contain both forms under different names.
+#[derive(Debug, Clone, Serialize)]
+#[serde(untagged)]
+pub enum SavedQuery {
+    /// No `query_version`: follow a chain of steps and select fields on the endpoints.
+    Unversioned(UnversionedSavedQuery),
+    /// `query_version: 2`: acquire evidence and evaluate the declared requirements.
+    V2(Box<crate::query::definition::QueryDefinition>),
+}
+impl<'de> Deserialize<'de> for SavedQuery {
+    fn deserialize<D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> std::result::Result<Self, D::Error> {
+        let raw = yaml_serde::Value::deserialize(deserializer)?;
+        if raw.get("query_version").is_some() {
+            crate::query::definition::QueryDefinition::from_yaml_value(raw)
+                .map(Box::new)
+                .map(Self::V2)
+                .map_err(serde::de::Error::custom)
+        } else {
+            yaml_serde::from_value(raw)
+                .map(Self::Unversioned)
+                .map_err(serde::de::Error::custom)
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct SavedQuery {
+pub struct UnversionedSavedQuery {
     pub from: SavedStart,
     #[serde(default)]
     pub steps: Vec<SavedStep>,
@@ -449,11 +557,115 @@ impl SavedStep {
         }
     }
 }
+
+/// Versioned features originate in a v2 manifest and cannot be injected by legacy TOML.
+pub(crate) fn validate_legacy_settings_value(settings: &yaml_serde::Value) -> Result<()> {
+    if settings
+        .get("saved_queries")
+        .and_then(yaml_serde::Value::as_mapping)
+        .is_some_and(|queries| {
+            queries
+                .values()
+                .any(|query| query.get("query_version").is_some())
+        })
+        || settings
+            .get("lint")
+            .and_then(|lint| lint.get("heading_reference"))
+            .is_some()
+    {
+        return Err(OkfError::Usage(
+            "legacy configuration cannot declare versioned saved queries or heading_reference; use manifest_version: 2".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Recursive merging must not turn legacy declarations into parts of a v2 query.
+pub(crate) fn validate_legacy_query_overlap(
+    legacy: &yaml_serde::Value,
+    portable: &yaml_serde::Value,
+) -> Result<()> {
+    let (Some(legacy), Some(queries)) = (
+        legacy
+            .get("saved_queries")
+            .and_then(yaml_serde::Value::as_mapping),
+        portable
+            .get("saved_queries")
+            .and_then(yaml_serde::Value::as_mapping),
+    ) else {
+        return Ok(());
+    };
+    for (name, query) in queries {
+        if query.get("query_version").is_some() && legacy.contains_key(name) {
+            let name = name.as_str().unwrap_or_default();
+            return Err(OkfError::Usage(format!(
+                "legacy saved query {name:?} conflicts with the versioned manifest definition"
+            )));
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_manifest_version(settings: &BundleSettings, version: u32) -> Result<()> {
+    if version < 2 {
+        if let Some((name, _)) = settings
+            .saved_queries
+            .iter()
+            .find(|(_, query)| matches!(query, SavedQuery::V2(_)))
+        {
+            return Err(OkfError::Usage(format!(
+                "saved query {name:?} requires manifest_version: 2"
+            )));
+        }
+        if settings.lint.heading_reference.is_some() {
+            return Err(OkfError::Usage(
+                "settings.lint.heading_reference requires manifest_version: 2".into(),
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn validate_saved_preset(
+    settings: &BundleSettings,
+    name: &str,
+    operation: &str,
+    preset: &str,
+) -> Result<()> {
+    if !settings
+        .query_presets
+        .get(preset)
+        .is_some_and(|entry| entry.operations.iter().any(|op| op == operation))
+    {
+        return Err(OkfError::Usage(format!(
+            "saved query {name}: missing or incompatible {operation} preset {preset}"
+        )));
+    }
+    Ok(())
+}
+
 pub fn validate_settings(settings: &BundleSettings) -> Result<()> {
     for (name, saved) in &settings.saved_queries {
         if name.trim().is_empty() {
             return Err(OkfError::Usage("saved query needs a name".into()));
         }
+        let saved = match saved {
+            SavedQuery::Unversioned(saved) => saved,
+            SavedQuery::V2(definition) => {
+                use crate::query::definition::QueryStart;
+                let start = match definition.from() {
+                    QueryStart::Concept => None,
+                    QueryStart::List(start) => Some(("list", start)),
+                    QueryStart::Search(start) => Some(("search", start)),
+                };
+                if let Some((op, start)) = start
+                    && start.bundle.is_none()
+                {
+                    validate_saved_preset(settings, name, op, &start.preset)?;
+                }
+                continue;
+            }
+        };
         let start = match &saved.from {
             SavedStart::Concept(s) if s == "concept" => None,
             SavedStart::Concept(_) => {
@@ -464,16 +676,8 @@ pub fn validate_settings(settings: &BundleSettings) -> Result<()> {
             SavedStart::List { list } => Some(("list", list)),
             SavedStart::Search { search } => Some(("search", search)),
         };
-        if let Some((op, start)) = start
-            && !settings
-                .query_presets
-                .get(&start.preset)
-                .is_some_and(|p| p.operations.iter().any(|x| x == op))
-        {
-            return Err(OkfError::Usage(format!(
-                "saved query {name}: missing or incompatible {op} preset {}",
-                start.preset
-            )));
+        if let Some((op, start)) = start {
+            validate_saved_preset(settings, name, op, &start.preset)?;
         }
         for step in &saved.steps {
             step.filters().compile()?;
@@ -585,6 +789,13 @@ pub fn validate_settings(settings: &BundleSettings) -> Result<()> {
             )));
         }
     }
+    if let Some(value) = &settings.lint.heading_reference
+        && !matches!(value.as_str(), "off" | "warn" | "error")
+    {
+        return Err(OkfError::Usage(format!(
+            "invalid heading_reference lint severity {value:?}; expected off, warn, or error"
+        )));
+    }
     for (rule, severity) in [
         ("body_max_lines", &settings.lint.body_max_lines),
         (
@@ -669,11 +880,10 @@ pub fn for_context_at(
         }
     }
     // Determine paths without consulting working-tree ontology existence or bytes.
-    let abs = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
     let id = context
         .catalog
         .as_ref()
-        .and_then(|c| c.entries.values().find(|e| e.root == abs))
+        .and_then(|catalog| catalog.entry_for_root(root))
         .map(|e| e.id.clone());
     let table = historical_context
         .config
@@ -697,6 +907,7 @@ pub fn for_context_at(
         .transpose()
         .map_err(|e| OkfError::Usage(e.to_string()))?
         .unwrap_or_else(|| yaml_serde::Value::Mapping(Default::default()));
+    validate_legacy_settings_value(&merged)?;
     if let Some(old) = merged.get_mut("ontology")
         && let Some(path) = old.as_str()
     {
@@ -706,16 +917,18 @@ pub fn for_context_at(
                 .into_owned(),
         );
     }
-    match historical(root, &root.join(super::manifest::FILENAME), revision)? {
+    let manifest_version = match historical(root, &root.join(super::manifest::FILENAME), revision)?
+    {
         HistoricalFile::Bytes(bytes) => {
             let text = std::str::from_utf8(&bytes).map_err(|e| OkfError::Usage(e.to_string()))?;
-            super::manifest::parse(text)?;
+            let manifest = super::manifest::parse(text)?;
             let raw: yaml_serde::Value =
                 yaml_serde::from_str(text).map_err(|e| OkfError::Usage(e.to_string()))?;
             let mut portable = raw
                 .get("settings")
                 .cloned()
                 .unwrap_or_else(|| yaml_serde::Value::Mapping(Default::default()));
+            validate_legacy_query_overlap(&merged, &portable)?;
             if let Some(value) = portable.get_mut("ontology")
                 && let Some(path) = value.as_str()
             {
@@ -726,18 +939,20 @@ pub fn for_context_at(
                 );
             }
             merge_settings(&mut merged, portable, "settings")?;
+            manifest.manifest_version
         }
-        HistoricalFile::Missing => {}
+        HistoricalFile::Missing => 1,
         HistoricalFile::External => {
             return Err(OkfError::Usage(
                 "historical manifest unavailable outside repository".into(),
             ));
         }
-    }
+    };
     let mut settings: BundleSettings = yaml_serde::from_value(merged)
         .map_err(|e| OkfError::Usage(format!("invalid historical settings: {e}")))?;
     validate_settings(&settings)?;
     let override_origins = apply_overrides(&mut settings)?;
+    validate_manifest_version(&settings, manifest_version)?;
     let configured = settings.ontology.is_some();
     let base = context
         .config_path

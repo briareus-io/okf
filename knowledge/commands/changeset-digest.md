@@ -14,18 +14,15 @@ sources:
 ---
 # okf changeset digest
 
-Returns the opaque baseline token used by guarded changeset application. It does not publish
-authored content. Acquiring a guarded baseline may create coordination state and requires the
-corresponding filesystem permissions. The token covers the inputs declared by the changeset baseline
-contract; a later apply must recapture and compare the covered state. It is not a snapshot for
-arbitrary follow-up reads.
+Use this command when you need to capture the current bundle state before preparing a changeset. If you already have the operation document, [changeset plan](changeset-plan.md) returns a digest with its preview.
 
-With `--scope-bundle` or `--catalog-scope`, the token also covers examined target bundles
-and the catalog/configuration inputs that identify and interpret them. Use the same
-scope on the later apply. An unrelated file change within an examined bundle can
-invalidate the digest; obtaining a digest does not validate a proposed concept's types.
-See the [scoped write-gate contract](../reference/command-contracts.md#apply-a-local-ontology-write-policy)
-for coverage, conflict handling, and consistency limits.
+```sh
+okf changeset digest knowledge
+```
+
+Copy the printed token and pass it with `--expect` to the subsequent plan or apply. OKF checks the bundle inputs again and reports a conflict if they changed. A digest may create a lock file, so the bundle needs the corresponding filesystem permissions.
+
+If you supplied `--scope-bundle` or `--catalog-scope`, use the same scope on the later command. Changes in an examined bundle, its catalog, or its configuration can invalidate the token. Use a plan to validate proposed edits and their types. For the exact inputs and consistency limits, see the [scoped write-gate contract](../reference/command-contracts.md#apply-a-local-ontology-write-policy).
 
 ## Arguments
 
@@ -33,10 +30,4 @@ for coverage, conflict handling, and consistency limits.
 |----------|------|----------|-------------|
 | `<bundle>` | positional | no | Bundle directory |
 
-Global `--json` requests NDJSON. The optional trailing `bundle` positional is a path; `--bundle-id` selects a catalog identity. Selection uses explicit path or ID, `$OKF_BUNDLE` (path), registered containing bundle, configured default, sole catalog entry, then uncataloged cwd. Selection and examination scope are separate.
-
-Output stream: `baseline`.
-
-Supported global options: `--bundle-id`, `--catalog`, `--catalog-scope`, `--context`, `--guidance`, `--json`, `--scope-bundle`, `--selection`.
-
-Returns the baseline token without an operation document. Use the same `--scope-bundle` or `--catalog-scope` as the later scoped plan/apply to cover its examined target inputs. The token does not establish ontology correctness or approve an operation document; apply validates the proposed changes and rechecks its covered baseline.
+[Global options and command support](../reference/cli-contracts.md#options-for-changeset-digest)

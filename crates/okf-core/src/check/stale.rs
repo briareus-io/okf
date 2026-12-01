@@ -2,9 +2,9 @@
 //! missing artifacts.
 //!
 //! For each concept, its typed `sources[]` are parsed, each source's *current* fingerprint is
-//! recomputed via [`fingerprint::Engine`], and the result is compared against the fingerprint
-//! recorded at last sync. A source whose recompute fails (missing file, unknown kind, git
-//! error) is reported as a missing/uncomputable artifact. A concept whose `stale_after`
+//! recomputed via [`Engine`], and the result is compared against the fingerprint
+//! recorded at last sync. A finding distinguishes a missing local file, an unsupported
+//! fingerprint kind, and a resource that could not be checked. A concept whose `stale_after`
 //! timestamp has passed is flagged as expired.
 //!
 //! All effects flow through injected ports, so the whole check is hermetically testable with
@@ -37,7 +37,7 @@ pub enum DriftKind {
     RevisionChanged,
     /// A source opts into fingerprinting but has no recorded baseline.
     Unrecorded,
-    /// The artifact could not be read / fingerprinted (missing file, git error, unknown kind).
+    /// The source file was found to be missing.
     Missing,
     /// A declared fingerprint kind has no implementation.
     Unsupported,
@@ -68,7 +68,7 @@ pub struct SourceDrift {
     pub resource: String,
     /// The source `kind` as written on disk.
     pub kind: String,
-    /// [`DriftKind::Drifted`], [`DriftKind::Unrecorded`], or [`DriftKind::Missing`].
+    /// The source-health finding for this entry.
     pub drift: DriftKind,
     /// The fingerprint recorded at last sync.
     pub recorded: Fingerprint,
@@ -86,7 +86,7 @@ pub struct ConceptDrift {
     pub concept: String,
     /// The `stale_after` value that has passed, if the concept expired.
     pub expired: Option<String>,
-    /// Per-source drift (changed, unrecorded, or missing sources).
+    /// Findings for the concept’s individual sources.
     pub sources: Vec<SourceDrift>,
 }
 

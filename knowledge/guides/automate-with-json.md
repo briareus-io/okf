@@ -31,14 +31,19 @@ contains these fields (excerpt):
 Collect records with an ID and `type: Command`. A concept can have authored fields of its own,
 so assuming every record has a `kind` field would miss ordinary concepts.
 
+| What arrived | Decision for an inventory |
+| --- | --- |
+| All matches, `scan_complete: true`, `has_more: false`, and a successful completion record | Check the counts below, then accept the inventory. |
+| Valid-looking command records, but `scan_complete: false` | Retry with a sufficient scan budget. The records are usable examples but cannot establish an exhaustive list. |
+| Records followed by a missing trailer | Treat the read as interrupted. The last visible record cannot establish completion. |
+
 ## Check whether every match arrived
 
-Near the end, the `query-summary` record reports what the CLI examined and delivered. For
-example, an uninterrupted run against a bundle containing 64 command concepts would include
-these summary fields:
+Near the end, the `query-summary` record gives the number of matches in `total_matches` and the
+number delivered in `returned`. An exhaustive, unpaginated inventory also has these flags:
 
 ```json
-{"kind": "query-summary", "scan_complete": true, "partial": false, "has_more": false, "total_matches": 64, "returned": 64}
+{"kind": "query-summary", "scan_complete": true, "partial": false, "has_more": false}
 ```
 
 Accept a complete inventory when all three checks pass:
@@ -79,6 +84,16 @@ not support a projected payload or related expansion. Adapt the checks when chan
 A terminal record with outcome `partial` is useful evidence, but this inventory consumer
 rejects it because its job requires exhaustiveness. A UI showing a preview may choose to
 accept it and display the limitation.
+
+## Consume a context result
+
+Exact reads and versioned saved queries return a version 2 operation stream. Check the
+stream version and the embedded artifact version before consuming the `query-result`.
+Read the artifact's `outcome` for examination, acquisition, and satisfaction, then inspect
+the individual requirements. A complete delivery can contain a failed requirement. In exact batches,
+retain each caller key even when two rows share one passage or an optional row fails. Exit 1 can accompany a completed diagnostic artifact.
+With a missing trailer, reject the stream as incomplete. See
+[Give an agent the context it needs for a task](compile-context.md) for using the result and delivering guidance.
 
 ## Keep read and write recovery separate
 

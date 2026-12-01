@@ -13,23 +13,22 @@ last_modified: 2026-10-04T20:39:29Z
 ---
 # okf rm
 
-Removes a concept, refusing if backlinks would dangle unless --force is given.
+Remove a concept after checking which records link to it. For example, inspect incoming links to the
+manual's read command.
+
+```sh
+okf backlinks commands/read knowledge
+```
+
+If a deletion is refused, update the listed referrers first. To redirect links and retire the old concept together, follow the [worked changeset](../guides/reorganize-a-bundle.md). Use `--force` only when you intend to leave the incoming links dangling.
 
 ## Arguments
 
 | Argument | Type | Required | Description |
 |----------|------|----------|-------------|
 | `<concept>` | positional | yes | Concept id to remove |
-| `<bundle>` | positional | no | Bundle directory (explicit, then $OKF_BUNDLE, nearest okf.toml, or current directory) |
-| `--force` | bool | no | Remove even if backlinks would dangle (default: `false`) |
-| `--require-ontology-gate` | bool | no | Require the ontology write gate even when bundle policy leaves it disabled (default: `false`) |
+| `<bundle>` | positional | no | Bundle directory |
+| `--force` | flag | no | Remove even if backlinks would dangle |
+| `--require-ontology-gate` | flag | no | Require the ontology write gate even when bundle policy leaves it disabled |
 
-Global `--json` requests NDJSON. The optional trailing `bundle` positional is a path; `--bundle-id` selects a catalog identity. Selection uses explicit path or ID, `$OKF_BUNDLE` (path), registered containing bundle, configured default, sole catalog entry, then uncataloged cwd. Selection and examination scope are separate.
-
-Output stream: `change`.
-
-Supported global options: `--bundle-id`, `--catalog`, `--catalog-scope`, `--context`, `--guidance`, `--json`, `--scope-bundle`, `--selection`.
-
-The backlink guard includes curated index/log navigation, declared structured references, and
-standard internal resources. --force deliberately permits dangling references. For coordinated
-cleanup, remove references and records in one changeset.
+[Global options and command support](../reference/cli-contracts.md#options-for-rm)

@@ -2,7 +2,7 @@
 //!
 //! All operations take and return the concept **body** (everything after the frontmatter),
 //! so the frontmatter and its key order are untouched. Section edits locate a heading via
-//! [`find_section`] (matched by GitHub-style slug, so `"Rates"` and `"rates"` are the same
+//! `find_section` (matched by GitHub-style slug, so `"Rates"` and `"rates"` are the same
 //! target) and splice by `\n`-delimited line, which round-trips exactly for both LF and CRLF
 //! bodies. Content is normalized to end with a single trailing newline.
 use crate::error::{OkfError, Result};

@@ -25,6 +25,7 @@ pub enum LearnCmd {
     Purge,
     /// Create a private editable Markdown draft from synthetic guidance.
     Draft {
+        /// Choose the draft template: defect, feature-request, guidance-gap, or workflow-lesson.
         #[arg(value_enum)]
         kind: FeedbackKind,
         /// Optional built-in outcome from the local report.

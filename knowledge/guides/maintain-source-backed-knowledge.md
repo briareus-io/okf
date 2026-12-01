@@ -5,7 +5,6 @@ uses:
 - /commands/affected
 - /commands/artifact-put
 - /commands/artifact-show
-- /commands/add
 - /commands/edit
 - /commands/show
 - /commands/refresh
@@ -24,39 +23,17 @@ description: >-
 
 When a source changes, use its recorded path to find documents that cite it. In this example a service changes from two retries to three. You will identify its dependent note, compare the source with the claim, and correct the note.
 
-## Record a source and its claim
+| Evidence | What the reviewer sees |
+| --- | --- |
+| Existing claim in `notes/service` | “The service retries twice.” |
+| Updated configuration | `retry_limit=3` |
+| Claim after review | “The service retries three times.” |
 
-In an empty working directory, create a bundle named `bundle`.
-
-```sh
-okf init bundle
-```
-
-Save the service configuration beside the bundle.
-
-**File: `service.txt`**
-
-```text
-retry_limit=2
-```
-
-Copy it to a stable location inside the bundle.
-
-```sh
-okf artifact put references/service.txt @service.txt bundle
-```
-
-Create the note with the initial claim.
-
-```sh
-okf add notes/service bundle --type Note --title "Service retries" --description "Retry behavior from the service configuration" --body "The service retries twice."
-```
-
-Record where the claim came from. A source with `kind=file` resolves from the bundle root.
-
-```sh
-okf edit notes/service bundle --add-source 'resource=references/service.txt,kind=file'
-```
+If your note already cites a source, start with `okf affected` after that source changes. To work
+through the example, use a disposable copy of the
+[service bundle](../.okf-bundle/examples/maintain-source-backed-knowledge/README.md). Run the
+commands from the directory containing `service.txt` and `bundle/`. The starting note already cites
+`references/service.txt`.
 
 ## Find the note after the configuration changes
 

@@ -10,16 +10,10 @@ sources:
 ---
 # okf learn enable
 
-Enable fixed-outcome counting after interactive consent. See the [feedback guide](../guides/capture-local-feedback.md).
+Run this command in a terminal and type `enable` at the prompt to start counting recognized CLI outcomes. See the [feedback guide](../guides/capture-local-feedback.md#optionally-count-recurring-cli-outcomes).
 
 ## Arguments
 
 _No arguments._
 
-Global `--json` requests NDJSON.
-
-Output stream: `feedback`.
-
-Supported global options: `--json`.
-
-Type enable at the terminal prompt to begin counting qualifying outcomes across checkouts.
+[Global options and command support](../reference/cli-contracts.md#options-for-learn-enable)

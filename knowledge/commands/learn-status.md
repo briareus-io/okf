@@ -10,16 +10,10 @@ sources:
 ---
 # okf learn status
 
-Inspect the private state location, consent, draft count, and data size. See the [feedback guide](../guides/capture-local-feedback.md).
+Show the active feedback directory, whether counting is enabled, how many drafts it contains, and how many bytes the managed files occupy. See the [feedback guide](../guides/capture-local-feedback.md#optionally-count-recurring-cli-outcomes).
 
 ## Arguments
 
 _No arguments._
 
-Global `--json` requests NDJSON.
-
-Output stream: `feedback`.
-
-Supported global options: `--json`.
-
-The directory is per OS user. Status works before the first draft or opt-in.
+[Global options and command support](../reference/cli-contracts.md#options-for-learn-status)

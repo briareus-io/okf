@@ -337,6 +337,11 @@ pub fn plan_with_options(config: &Path, options: MigrationOptions) -> Result<Mig
                 continue;
             }
             let mut value = yaml_serde::to_value(settings).map_err(|e| usage(e.to_string()))?;
+            if let Err(error) = super::settings::validate_legacy_settings_value(&value) {
+                out.unresolved
+                    .push(format!("bundle_settings.{id}: {error}"));
+                continue;
+            }
             if let Some(ontology) = value.get_mut("ontology") {
                 let raw = ontology
                     .as_str()
@@ -356,6 +361,7 @@ pub fn plan_with_options(config: &Path, options: MigrationOptions) -> Result<Mig
                 continue;
             }
             let mut manifest = yaml_at(&path)?;
+            let before = manifest.clone();
             // Equivalent ontology locations may use different relative spellings.
             if let (Some(existing), Some(incoming)) = (
                 manifest
@@ -370,22 +376,23 @@ pub fn plan_with_options(config: &Path, options: MigrationOptions) -> Result<Mig
             let map = manifest
                 .as_mapping_mut()
                 .ok_or_else(|| usage("manifest must be a mapping"))?;
-            if map
-                .get(key("manifest_version"))
-                .is_some_and(|v| v.as_u64() != Some(1))
-            {
-                out.unresolved.push(format!(
-                    "unsupported existing manifest version: {}",
-                    path.display()
-                ));
-                continue;
-            }
-            map.insert(key("manifest_version"), Value::Number(1.into()));
+            map.entry(key("manifest_version"))
+                .or_insert_with(|| Value::Number(1.into()));
             let old = map
                 .entry(key("settings"))
                 .or_insert_with(|| Value::Mapping(Mapping::new()));
+            if let Err(error) = super::settings::validate_legacy_query_overlap(&value, old) {
+                out.unresolved.push(format!("{}: {error}", path.display()));
+                continue;
+            }
             if let Err(e) = merge(old, value, "settings") {
                 out.unresolved.push(format!("{}: {e}", path.display()));
+                continue;
+            }
+            if manifest.get("manifest_version").and_then(Value::as_u64) == Some(2)
+                && manifest == before
+            {
+                add_input(&mut out, &path)?;
                 continue;
             }
             let serialized = yaml_serde::to_string(&manifest).map_err(|e| usage(e.to_string()))?;
@@ -688,6 +695,55 @@ mod tests {
         .unwrap();
         assert!(!p.unresolved.is_empty());
         assert!(apply(&p).is_err());
+    }
+    #[test]
+    fn migration_preserves_existing_version_two_manifest_bytes_when_settings_match() {
+        let dir = fixture();
+        let manifest = dir.path().join("knowledge/okf-bundle.yaml");
+        let original = "# authored compiler settings\nmanifest_version: 2\nsettings:\n  lint: {source_unrecorded: off}\n  saved_queries:\n    context: {query_version: 2, from: concept}\n";
+        std::fs::write(&manifest, original).unwrap();
+        let plan = plan_with_options(
+            &dir.path().join("okf.toml"),
+            MigrationOptions {
+                default_bundle_id: Some("example.docs".into()),
+            },
+        )
+        .unwrap();
+        assert!(plan.unresolved.is_empty(), "{:?}", plan.unresolved);
+        assert!(
+            plan.changes
+                .iter()
+                .all(|change| !change.path.ends_with("okf-bundle.yaml"))
+        );
+        apply(&plan).unwrap();
+        assert_eq!(std::fs::read_to_string(&manifest).unwrap(), original);
+    }
+
+    #[test]
+    fn migration_refuses_incompatible_conversion_into_version_two_manifest() {
+        let dir = fixture();
+        let manifest = dir.path().join("knowledge/okf-bundle.yaml");
+        let original = "manifest_version: 2\nsettings:\n  saved_queries:\n    context: {query_version: 2, from: concept}\n";
+        std::fs::write(&manifest, original).unwrap();
+        let config = dir.path().join("okf.toml");
+        std::fs::write(&config, "default_bundle = { path = 'knowledge' }\n[bundle_settings.default.saved_queries.context]\nfrom = 'concept'\nbranches = [{id = 'legacy', from = '$start'}]\n").unwrap();
+        let plan = plan_with_options(
+            &config,
+            MigrationOptions {
+                default_bundle_id: Some("example.docs".into()),
+            },
+        )
+        .unwrap();
+        assert!(
+            plan.unresolved
+                .iter()
+                .any(|error| error.contains("legacy saved query \"context\" conflicts")),
+            "{:?}",
+            plan.unresolved
+        );
+        assert!(apply(&plan).is_err());
+        assert_eq!(std::fs::read_to_string(&manifest).unwrap(), original);
+        assert!(config.is_file());
     }
     #[test]
     fn unknown_legacy_keys_survive() {

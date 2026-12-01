@@ -12,29 +12,23 @@ inspect workflow context and artifacts, and trace source impact.
 
 ## Install
 
-**CLI/plugin 0.6.12 upgrade:** read the [migration guide](knowledge/reference/migrations/0.6.0.md)
-before updating an existing installation or automation. Install CLI and plugin together;
-the 0.6.12 plugin supports stable CLI versions `>=0.6.8, <0.7.0`. The document format remains OKF v0.2.
-Read the [0.6.12 release notes](releases/0.6.12.md) for changes and upgrade guidance.
-Use CLI 0.6.12 for concise agent context and workflow query declarations. Upgrade shared-bundle
-readers before adding `uses_queries`. JSON consumers of bundle context should resolve
-`instructions_ref` when multiple entries share an instruction file.
+For a published binary, follow the [installation guide](knowledge/getting-started/installation.md)
+to select a release archive or use its checksum-verifying installer. The OKF agent plugin in
+this checkout requires a stable CLI version `>=0.7.0, <0.8.0`.
 
-For a published release, download its matching installer, inspect it, then run it. If this
-checkout's version has not been published yet, use the source-build instructions below:
+**BREAKING CHANGE for shared bundles:** upgrade all readers before adopting manifest v2 or
+versioned saved queries. See the [0.7 migration guide](knowledge/reference/migrations/0.7.0.md)
+for CLI, library, and result-stream compatibility.
+
+To run the CLI from this checkout, use these commands from the repository root:
 
 ```sh
-curl --fail --location --proto '=https' --proto-redir '=https' \
-  https://github.com/briareus-io/okf/releases/download/v0.6.12/install.sh -o install.sh
-# Review install.sh before running it.
-sh install.sh 0.6.12
-export PATH="$HOME/.local/bin:$PATH"
+cargo build --locked -p okf-cli
+export PATH="$PWD/target/debug:$PATH"
 okf version
 ```
 
-See [installation](knowledge/getting-started/installation.md) for archive downloads,
-checksum verification, supported platforms, and updates. See
-[agent plugins](knowledge/getting-started/agent-plugins.md) for Claude Code and Codex setup.
+For Claude Code or Codex, follow [agent plugin setup](knowledge/getting-started/agent-plugins.md).
 
 ## Try it
 

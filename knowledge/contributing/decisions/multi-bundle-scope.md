@@ -26,8 +26,8 @@ Several local bundles need coordinated inspection without silently broadening ev
 
 ## Choice
 
-A bundle remains an ordinary directory with path-based concept IDs. The optional catalog adds
-namespaced identity and local locations; it does not require an identity manifest or an ontology.
+A bundle remains an ordinary directory with path-based concept IDs. The optional catalog registers each bundle under a namespaced identity and supplies a directory
+location or managed Git source. A bundle can participate without an identity manifest or ontology.
 Conflicting or overlapping registrations are configuration errors, not content conformance errors.
 
 Primary selection and examination scope are separate. Catalog registration alone does not imply

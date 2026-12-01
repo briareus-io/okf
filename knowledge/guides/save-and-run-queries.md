@@ -2,9 +2,7 @@
 type: Guide
 audience: user
 uses:
-- /commands/init
 - /commands/bundle-context
-- /commands/bundle-validate
 - /commands/query
 - /commands/show
 explains:
@@ -21,151 +19,16 @@ defects blocking this feature? A saved query names the sequence of reads. Each r
 a feature ID and chooses which properties or prose to read. The manifest keeps the direction and
 criteria for each hop together.
 
-## Model the example
+This example uses unversioned saved queries. To bind typed inputs and evaluate explicit
+requirements for acquired text, see [Give an agent the context it needs for a task](compile-context.md).
 
-Use a directory named `product` for this example. Each file below has a path relative to its
-parent directory. Use CLI 0.6.12 or newer for every reader of this example. CLI 0.6.11 supports
-saved queries but rejects the workflow field `uses_queries`.
-Run the commands from the parent directory.
+## Find the owner of an open blocker
 
-```sh
-okf init product
-```
+Open the [feature-review example](../.okf-bundle/examples/save-and-run-queries/README.md) and run
+the commands from that directory. The feature is `features/export`. The saved query follows incoming
+links to open defects that block the feature, then finds the notes about those defects.
 
-The command creates `product/index.md` and a starter ontology. Replace the starter ontology
-with this one. When adapting the example to an existing bundle, merge the definitions into
-its existing ontology and manifest.
-
-**File: `product/ontology.yaml`**
-
-```yaml
-okf_ontology: '0.1'
-concepts:
-  Feature: {}
-  Note:
-    fields:
-      owner: {type: string}
-  Defect:
-    fields:
-      state: {type: string}
-    references:
-      blocks: {target: Feature, cardinality: '0..1'}
-      triage: {target: Note, cardinality: '0..1'}
-    relationships:
-      blocking: {reference: blocks, kind: blocks, inverse: is-blocked-by}
-      triage-note: {reference: triage, kind: has-triage-note, inverse: documents-defect}
-```
-
-Add these three documents. The defect **blocks** a feature and **has a triage note**. The note
-links back to the defect in Markdown. An ordinary link participates in a hop that accepts Note
-endpoints. A `kind` predicate requires an ontology relationship carrying that kind.
-
-**File: `product/features/export.md`**
-
-```markdown
----
-type: Feature
-title: Export
-description: Export feature
----
-Export records.
-```
-
-**File: `product/defects/csv.md`**
-
-```markdown
----
-type: Defect
-title: CSV failure
-description: Failure on an empty CSV row
-state: open
-blocks: /features/export.md
-triage: /notes/triage.md
----
-Export stops on an empty row.
-```
-
-**File: `product/notes/triage.md`**
-
-```markdown
----
-type: Note
-title: Export triage
-description: Steps for unblocking export
-tags: [urgent]
-owner: Marin
----
-# Operations
-
-See the [CSV failure](/defects/csv.md).
-
-## Recovery
-Retry the export after clearing the queue.
-
-## Escalation
-Contact the owner.
-```
-
-## Give each hop a direction and a filter
-
-Save the following manifest. In `notes-for-open-blockers`, the first backlink hop finds an open
-defect that blocks the feature. The second finds owned notes linking to that defect.
-`triage-notes` changes direction at the defect and follows its declared triage relationship
-outward.
-
-**File: `product/okf-bundle.yaml`**
-
-```yaml
-manifest_version: 1
-workflows:
-  review-feature:
-    description: Review the triage note before editing a feature.
-    instructions: Read the triage note and check the proposed change with its owner.
-    uses_queries: [triage-notes]
-  copy-edit:
-    description: Copy edit a feature.
-    instructions: Preserve the meaning of its requirements.
-settings:
-  query_presets:
-    features:
-      operations: [list]
-      query: {type: Feature}
-  saved_queries:
-    notes-for-open-blockers:
-      from: concept
-      steps:
-        - backlinks:
-            kind: [blocks]
-            related_type: [Defect]
-            related_filter: ['state="open"']
-        - backlinks:
-            related_type: [Note]
-            related_filter: ['owner exists']
-      select: [title, owner]
-    triage-notes:
-      from: concept
-      steps:
-        - backlinks: {kind: [blocks], related_type: [Defect]}
-        - links: {kind: [has-triage-note], related_type: [Note]}
-      select: [title, owner]
-    all-open-blockers:
-      from: {list: {preset: features}}
-      steps:
-        - backlinks: {kind: [blocks], related_type: [Defect], related_filter: ['state="open"']}
-    triage-for-defect:
-      from: concept
-      steps:
-        - links: {kind: [has-triage-note], related_type: [Note]}
-      select: [owner]
-```
-
-```sh
-okf bundle validate product
-```
-
-The command prints `manifest: valid`. If validation reports an unknown field named
-`uses_queries`, upgrade that reader before using the manifest. The same parser handles
-both text and JSON output. Run the two-backlink query with the feature ID.
+Supply the feature ID:
 
 ```sh
 okf query notes-for-open-blockers features/export --bundle product
@@ -177,6 +40,14 @@ The projection for `/notes/triage` ends with the title and owner, followed by th
 Export triage	Marin
 matched 1 concepts; matching complete: true; section errors: 0
 ```
+
+## Define the lookup once
+
+In the [example manifest](../.okf-bundle/examples/save-and-run-queries/product/okf-bundle.yaml),
+`from: concept` makes the feature ID the starting point. The first `backlinks` step finds a defect
+that declares it blocks that feature and has `state="open"`. The next follows incoming links from
+notes with an owner. The `select` fields put the title and owner in the result. Another feature can
+use this definition unchanged.
 
 Run the mixed-direction query on the same feature.
 
@@ -202,7 +73,7 @@ the declared sequence bounds the read. To see individual occurrences, use `links
 ## Give a workflow its saved queries
 
 Suppose a reviewer needs the triage note before editing a feature, while a copy editor only
-needs the feature text. The manifest above declares `uses_queries: [triage-notes]` for the reviewer. The copy edit omits
+needs the feature text. The example manifest declares `uses_queries: [triage-notes]` for the reviewer. The copy edit omits
 the field. Compare their context before starting the edit.
 
 ```sh

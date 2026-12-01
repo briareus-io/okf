@@ -39,10 +39,6 @@ The workflow connects [ontology list](../commands/ontology-list.md),
 [ontology remove](../commands/ontology-remove.md), [validate](../commands/validate.md), and
 [artifact resolve](../commands/artifact-resolve.md).
 
-Use [catalog](../commands/catalog.md) inspection to establish effective identity, local locations
-and interpretation settings. Additional bundle examination is explicit; report unavailable members
-and keep current candidates separate from requested snapshot evidence.
-
 Check modeled relationships with `links --details` on the declaring concept and
 `backlinks --details` on the target. Confirm both views preserve each record's attributes and
 configured inverse without introducing additional authored edges.

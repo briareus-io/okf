@@ -6,19 +6,10 @@ description: Install a release, verify its checksum, and check CLI/plugin compat
 ---
 # Install OKF
 
-The 0.6.12 plugin requires stable CLI versions `>=0.6.8, <0.7.0`. Read the
-[0.6 migration guide](../reference/migrations/0.6.0.md) before updating configuration or automation.
-Review the [0.6.12 release notes](https://github.com/briareus-io/okf/blob/v0.6.12/releases/0.6.12.md)
-for agent context, shared instruction references in JSON, and workflow query declarations.
-Install the matching CLI before using these features in automation.
-For upgrades from 0.6.0, also review the [0.6.1 release notes](https://github.com/briareus-io/okf/blob/v0.6.1/releases/0.6.1.md)
-for corrected typed-source paths and reader coordination.
-The core OKF document specification remains v0.2; the bundle tooling profile adds support-directory
-handling. Install matching CLI/plugin versions. If the version in this checkout is not published
-yet, build it from the checkout with `cargo xtask install`.
-
-For upgrades from 0.4.x, the [0.5 migration guide](../reference/migrations/0.5.0.md) also records
-changes to input, output, diagnostics, and write behavior.
+The OKF agent plugin in this checkout requires a stable CLI version `>=0.7.0, <0.8.0`.
+Choose a compatible published release or build the CLI from the same checkout as the plugin.
+The OKF document format version is v0.2. When upgrading a shared bundle, update its readers
+before adopting manifest v2. See the [migration guides](../reference/migrations/index.md).
 
 ## Install a release archive
 
@@ -51,17 +42,20 @@ Expect the release version you downloaded.
 
 ## Use the standalone installer
 
-Download the installer from a published release. This example uses version 0.6.12:
+Select a published release with an `install.sh` asset. Enter its numeric version when
+prompted, such as the digits following the `v` in its release tag.
 
 ```sh
-curl --fail --location --proto '=https' --proto-redir '=https' https://github.com/briareus-io/okf/releases/download/v0.6.12/install.sh -o install.sh
+printf 'OKF release version: '
+read -r okf_version
+curl --fail --location --proto '=https' --proto-redir '=https' \
+  "https://github.com/briareus-io/okf/releases/download/v${okf_version}/install.sh" -o install.sh
 ```
 
-The download saves `install.sh` in the current directory. Review the file before running it
-with the version you selected:
+Review the downloaded file, then install that same version:
 
 ```sh
-sh install.sh 0.6.12
+sh install.sh "$okf_version"
 ```
 
 The optional installer detects your platform, verifies the archive checksum, checks that the
@@ -72,16 +66,28 @@ release's version. It does not edit shell configuration or use administrator pri
 Add `~/.local/bin` to PATH in your shell configuration if needed. An older `okf` elsewhere
 on PATH can take precedence; check `command -v okf` and `okf version`.
 
-Skills **only check compatibility** and show these instructions when necessary. They never
-run the installer or update the CLI. The current plugin supports stable CLI versions
-`>=0.6.8, <0.7.0`; the OKF document specification remains v0.2.
+## Build from a checkout
 
-Starting with 0.4.1, macOS release binaries are Developer ID signed and notarized by Apple.
+From the repository root, build the CLI and put its directory on PATH for the current shell:
+
+```sh
+cargo build --locked -p okf-cli
+export PATH="$PWD/target/debug:$PATH"
+okf version
+```
+
+If you use the plugin, run `sh plugins/okf/scripts/check-cli.sh` from the same checkout to
+confirm that it accepts the selected executable. Skills run this compatibility check before
+using the CLI. Installation and upgrades are manual.
+
+## Platform details
+
+The macOS release workflow signs binaries with Developer ID and submits them for notarization.
 The standalone executable has no stapled ticket, so Gatekeeper may need internet access
 to check notarization. macOS builds use deployment target 13.0; see release notes for
 tested platforms and limitations.
 Git-based operations require `git` on PATH.
 
 Official binaries include `url-sources` for explicit remote artifact retrieval with
-`artifact show --fetch`. URL fingerprint refresh is not yet wired to the CLI network client.
+`artifact show --fetch`. URL fingerprint refresh does not use the CLI network client.
 Local operations work offline. See [release maintenance](../contributing/release-process.md) for the publishing process.

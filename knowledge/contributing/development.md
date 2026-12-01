@@ -9,10 +9,9 @@ sources:
 ---
 # Develop and document OKF
 
-`cargo xtask install` builds and installs the 0.6.12 CLI.
-Review the [migration guide](../reference/migrations/0.6.0.md) and
-[0.6.12 release notes](https://github.com/briareus-io/okf/blob/v0.6.12/releases/0.6.12.md) before running it over
-an existing installation.
+Development and acceptance checks use the workspace binary at `target/debug/okf`.
+Use the [installation guide](../getting-started/installation.md) to match a CLI and plugin version.
+To install the workspace CLI for your own use, run the following command.
 
 ```sh
 cargo xtask install          # build + install `okf` to ~/.cargo/bin, then regenerate docs
@@ -40,16 +39,16 @@ and `CARGO_HOME`. Signing is skipped whenever `CI` is set, on other operating sy
 and for cross-compiled non-Mach-O executables. Release signing and notarization stay in
 the release workflow. Plain `cargo build` and `cargo install` do not run this signing step.
 
-Requires a recent stable Rust. `git` on `PATH` is needed only for git-based source kinds and
-`okf diff`; everything else works without it.
-
-
+Use the Rust toolchain pinned in `rust-toolchain.toml`. Git-backed sources, revision reads,
+diffs, and managed Git dependencies require `git` on `PATH`.
 
 ## Generated documentation
 
 `okf schema` supplies command arguments, supported globals, write capability, and output contracts.
 `cargo xtask docs` updates the shared [CLI contracts](../reference/cli-contracts.md),
-the Arguments section of every [command](../commands/index.md), and the plugin’s shared command pages, individual record shapes, and skill-specific indexes. Edit `xtask/src/main.rs` for shared usage notes; keep task guidance in this bundle.
+the argument table on every [command page](../commands/index.md), and the plugin’s shared
+command pages, record shapes, and skill-specific indexes. For edits to command prose, follow the bundle’s
+[command documentation guidance](../.okf-bundle/command-documentation.md).
 `xtask/skill-scenarios.json` selects each skill's reference subset.
 
 ```sh
@@ -63,6 +62,24 @@ python3 scripts/check-docs.py
 The documentation check validates the bundle, local navigation, declared relationships and
 worked artifacts in disposable bundles. Run it from the repository root after building the CLI.
 Use `OKF_DOCS_BIN=target/debug/okf` to choose the binary explicitly.
+
+## Writing worked examples
+
+Open a guide with the user’s question and the evidence that answers it. Keep runnable examples
+to direct `okf` invocations. Put shell setup, manifest injection, and test assertions with the
+example or its checks. When reading the result is the task, provide the prepared workspace.
+When authoring is the task, show the declaration the reader needs to write.
+
+Show each ontology, concept, or configuration file in its native format. Put
+**File: `relative/path`** immediately above its fenced block so readers and the documentation
+check can associate the contents with the right file. Give each CLI operation its own command
+block and describe the expected result beside it. A short output excerpt can identify the ID,
+field, or status the reader should check.
+
+Use disposable bundles for examples that change content or accept dependencies. Keep temporary
+directory setup, receipt substitution, and assertions in the documentation check. The
+[bundle tour](../guides/tour-the-bundle.md) illustrates read-only examples using the manual’s
+own settings, relationships, and provenance.
 
 ## Placement and maintenance
 
@@ -79,3 +96,11 @@ Keep source references pointed at current repository files. This bundle does not
 fingerprints or Git snapshot links; its local lint policy disables only `source_unrecorded`.
 Use source-impact queries and direct review for maintenance. Do not append verification events
 merely because checks pass.
+
+## Measure query cost
+
+For local measurement, `scripts/benchmark_contracts.py` creates disposable fixtures at 100,
+1,000, and 10,000 concepts. Build the intended binary and run the helper with its matching
+`--binary`, `--build-profile`, and `--output` options. It measures elapsed time and output size,
+not peak memory, actual I/O, or a universal capacity limit. Compare like builds and retain
+completeness requirements when comparing results.

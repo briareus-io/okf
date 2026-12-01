@@ -42,22 +42,27 @@ inherit these exploratory filters.
 
 | Argument | Type | Required | Description |
 |----------|------|----------|-------------|
-| `--kind <value>` | list<string> | no | — |
-| `--inverse-kind <value>` | list<string> | no | — |
-| `--related-type <value>` | list<string> | no | — |
-| `--rule <value>` | list<string> | no | — |
-| `--edge-filter <value>` | list<string> | no | — |
-| `--related-filter <value>` | list<string> | no | — |
-| `--preset <value>` | string | no | — |
-| `--clear-filter <value>` | list<string> | no | — |
-| `<bundle>` | positional | no | Bundle directory (explicit, then $OKF_BUNDLE, nearest okf.toml, or current directory) |
+| `--kind <value>` | repeatable text | no | Match the relationship label authored on the source, e.g. uses. This label stays the same when following an edge backwards |
+| `--inverse-kind <value>` | repeatable text | no | Match the inverse label declared in the ontology, e.g. used-by for an authored uses relationship |
+| `--related-type <value>` | repeatable text | no | Match the exact concept type at the other end of the edge: the target when following outgoing links, the source for incoming links |
+| `--rule <value>` | repeatable text | no | Match the name of the relationship rule in the source concept’s ontology |
+| `--edge-filter <value>` | repeatable text | no | Require a condition on attributes of the same relationship occurrence, e.g. 'required=true'. Repeat to require all conditions |
+| `--related-filter <value>` | repeatable text | no | Require a metadata condition on the concept at the other end, e.g. 'audience=user'. Repeat to require all conditions |
+| `--preset <value>` | string | no | Load a named relationship-filter preset from the bundle manifest. Explicit filters replace the corresponding preset categories |
+| `--clear-filter <value>` | repeatable text | no | Drop an inherited preset category: kind, inverse-kind, related-type, rule, edge, or related. Repeat for additional categories |
+| `<bundle>` | positional | no | Bundle directory |
 | `--root <value>` | string | no | Optional concept at the neighborhood root; without one, render the entire graph |
-| `--format <value>` | string | no | Output format: mermaid (default), dot, or graphml (default: `mermaid`) |
-| `--direction <value>` | string | no | Edges to follow from the root: outgoing (default), incoming, or both (default: `outgoing`) |
-| `--depth <value>` | int | no | Maximum neighbor distance from the root (0 = root only; default: unbounded) |
+| `--format <value>` | string | no | Choose the graph encoding: mermaid, dot, or graphml (default: `mermaid`) |
+| `--direction <value>` | string | no | Follow links to their targets (outgoing), back to their sources (incoming), or in both directions (both) (default: `outgoing`) |
+| `--depth <value>` | int | no | Stop after this many hops from --root. Use 0 for the root alone or 1 for direct neighbors. Omit for unlimited depth |
 
-Global `--json` requests NDJSON. The optional trailing `bundle` positional is a path; `--bundle-id` selects a catalog identity. Selection uses explicit path or ID, `$OKF_BUNDLE` (path), registered containing bundle, configured default, sole catalog entry, then uncataloged cwd. Selection and examination scope are separate.
+[Global options and command support](../reference/cli-contracts.md#options-for-graph)
 
-Output stream: `graph,scope,bundle-node,bundle-edge,query-filters,relationship-query-summary`.
+## Example
 
-Supported global options: `--bundle-id`, `--bundle-revision`, `--catalog`, `--catalog-scope`, `--context`, `--guidance`, `--json`, `--revision`, `--scope-bundle`, `--selection`, `--workspace-revision`.
+Find guides that declare they use `okf read`. Start at the command and follow incoming
+`uses` relationships one hop to their source guides.
+
+```sh
+okf graph knowledge --root commands/read --direction incoming --depth 1 --kind uses --related-type Guide
+```

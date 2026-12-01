@@ -15,19 +15,23 @@ last_modified: 2026-10-04T20:39:29Z
 ---
 # okf browse
 
-Reads a directory's checked-in `index.md` for specification-native progressive disclosure. If the file is absent, synthesizes the same directory listing in memory from bundle concepts without writing it.
+Read a bundle’s directory index. Start at the root to see which directories are available, then pass
+a bundle-relative directory to see its entries.
 
-Use the root view first, then pass `--directory <path>` to descend into a promising branch. JSON output identifies whether the content came from a file or was synthesized.
+## Example
+
+```sh
+okf browse knowledge
+okf browse knowledge --directory guides
+```
+
+OKF reads the directory’s checked-in `index.md` when present. If it is absent, OKF builds a listing in memory from the bundle concepts. JSON output identifies which source supplied the listing.
 
 ## Arguments
 
 | Argument | Type | Required | Description |
 |----------|------|----------|-------------|
-| `<bundle>` | positional | no | Bundle directory (explicit, then $OKF_BUNDLE, nearest okf.toml, or current directory) |
-| `--directory <value>` | string | no | Bundle-relative directory to browse (default: root `/`) (default: `/`) |
+| `<bundle>` | positional | no | Bundle directory |
+| `--directory <value>` | string | no | Directory within the bundle to browse. Use / for its root (default: `/`) |
 
-Global `--json` requests NDJSON. The optional trailing `bundle` positional is a path; `--bundle-id` selects a catalog identity. Selection uses explicit path or ID, `$OKF_BUNDLE` (path), registered containing bundle, configured default, sole catalog entry, then uncataloged cwd. Selection and examination scope are separate.
-
-Output stream: `index`.
-
-Supported global options: `--bundle-id`, `--bundle-revision`, `--catalog`, `--context`, `--guidance`, `--json`, `--revision`, `--selection`, `--workspace-revision`.
+[Global options and command support](../reference/cli-contracts.md#options-for-browse)

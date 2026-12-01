@@ -16,17 +16,16 @@ See the [bundle customization guide](../guides/customize-a-bundle.md) and
 
 | Argument | Type | Required | Description |
 |----------|------|----------|-------------|
-| `--plan <value>` | string | no | — |
-| `--apply <value>` | string | no | — |
-| `--allow-incomplete-impact` | bool | no |  (default: `false`) |
+| `--plan <value>` | string | no | Write the proposed dependency revisions and impact report to a new plan file. The catalog lock stays unchanged. Omit to save the plan in the cache |
+| `--apply <value>` | string | no | Read a reviewed plan file, recheck its inputs, and update the catalog lock to the exact revisions in the plan |
+| `--allow-incomplete-impact` | flag | no | With --apply, accept the update even if some consumer impact could not be examined. Compatibility, integrity, and stale-plan checks still apply |
 
-Global `--json` requests NDJSON.
+[Global options and command support](../reference/cli-contracts.md#options-for-catalog-update)
 
-Output stream: `catalog-update-plan,catalog-update-applied,plan-file`.
+## Example
 
-Supported global options: `--bundle-id`, `--catalog`, `--catalog-scope`, `--json`, `--scope-bundle`.
+Save a plan for review. After review, use `okf catalog update --apply update-plan.json` to accept its revisions.
 
-Planning obtains and reports an exact candidate without accepting it. Apply rechecks plan inputs and
-accepts that reviewed commit without re-resolving the upstream ref. Dependency update scope and
-consumer impact scope are distinct. Incomplete-impact acceptance never overrides compatibility,
-integrity, or stale-input failures.
+```sh
+okf catalog update --plan update-plan.json
+```

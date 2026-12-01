@@ -13,14 +13,12 @@ last_modified: 2026-10-04T20:39:29Z
 ---
 # okf version
 
-Prints the CLI version and the OKF spec version(s) it supports.
+Prints the CLI and supported OKF specification versions. Use `okf version --json` to discover
+supported manifest, catalog, lock, operation stream, and context compiler versions and capabilities.
+The command emits one version record.
 
 ## Arguments
 
 _No arguments._
 
-Global `--json` requests NDJSON.
-
-Output stream: `version`.
-
-Supported global options: `--json`.
+[Global options and command support](../reference/cli-contracts.md#options-for-version)

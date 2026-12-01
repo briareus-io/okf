@@ -8,3 +8,5 @@ Shared contracts, configuration and exact selector behavior. For individual flag
 - [Configuration](configuration.md) — Bundle selection, catalog locations, settings, and lint policies.
 - [Selectors and structured queries](selectors.md) — Select metadata fields, filter typed values and expand declared references.
 - [Checking results and recovering writes](troubleshooting.md) — Choose checks, interpret incomplete results, and recover interrupted writes.
+- [Versioned saved query definitions](versioned-queries.md) — Branches, predicates, selections, and requirements.
+- [Exact reads and saved query results](query-results.md) — Keyed requests, evidence, and baseline comparisons.

@@ -9,15 +9,15 @@ okf resolve review.md knowledge --from policies/index
 | Argument | Type | Required | Description |
 |----------|------|----------|-------------|
 | `<link>` | positional | yes | Link or concept id to resolve |
-| `<bundle>` | positional | no | Bundle directory (explicit, then $OKF_BUNDLE, nearest okf.toml, or current directory) |
+| `<bundle>` | positional | no | Bundle directory |
 | `--from <value>` | string | no | Resolve a relative link against this containing concept id |
 
-Output stream: `resolved,scope,bundle-edge`.
+## JSON output
+
+`resolved`, [scope](../records/scope.md), [bundle-edge](../records/bundle-edge.md)
 
 NDJSON starts with [operation-start](../records/operation-start.md) and ends with [operation-complete](../records/operation-complete.md). Check the trailer and process exit.
 
-Record shapes: [scope](../records/scope.md), [bundle-edge](../records/bundle-edge.md).
-
-[Global options](../globals.md) supported here: `--bundle-id`, `--bundle-revision`, `--catalog`, `--catalog-scope`, `--context`, `--guidance`, `--json`, `--revision`, `--scope-bundle`, `--selection`, `--workspace-revision`.
+[Global options and command support](../globals.md#options-for-resolve)
 
 

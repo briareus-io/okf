@@ -169,6 +169,28 @@ pub(super) fn lint_in(
     } else {
         Vec::new()
     };
+    let (heading_diagnostics, heading_failed) = if let Some(severity) =
+        okf_core::check::lint::rules::heading_reference::severity(
+            effective.settings.lint.heading_reference.as_deref(),
+        ) {
+        let graph = okf_core::graph::catalog::build_catalog_graph(context, &[], false, None)?;
+        if let Some(examined) = graph.scope.examined.first() {
+            super::heading_check::lint(
+                &graph,
+                examined,
+                &bundle,
+                ontology.as_ref(),
+                severity,
+                fail_on,
+                json,
+                emit,
+            )?
+        } else {
+            (false, false)
+        }
+    } else {
+        (false, false)
+    };
 
     if findings.iter().any(|f| f.rule == "broken-link") {
         crate::learn::signal(crate::learn::Pattern::BrokenLink);
@@ -190,7 +212,7 @@ pub(super) fn lint_in(
             )?;
         }
     } else {
-        if findings.is_empty() && index_findings.is_empty() {
+        if findings.is_empty() && index_findings.is_empty() && !heading_diagnostics {
             output::print_text_line(format_args!("clean: no findings"))?;
         }
         for f in &findings {
@@ -227,7 +249,8 @@ pub(super) fn lint_in(
     }
 
     Ok(
-        if meets_threshold(&findings, fail_on)
+        if heading_failed
+            || meets_threshold(&findings, fail_on)
             || (!index_findings.is_empty()
                 && index_severity
                     .is_some_and(|severity| fail_on.min_severity().is_some_and(|s| severity >= s)))
@@ -387,14 +410,31 @@ pub fn run_affected(args: &AffectedArgs, json: bool) -> Result<i32> {
         for id in &ids {
             output::print_line(&json!({"kind": "affected", "concept": id.0}))?;
         }
-    } else if ids.is_empty() {
+    } else if ids.is_empty() && !args.heading_consumers {
         output::print_text_line(format_args!("no affected concepts"))?;
     } else {
         for id in &ids {
             output::print_text_line(format_args!("{}", id.0))?;
         }
     }
-    discovery_exit(&args.fail_on, ids.is_empty())
+    let heading_consumers = if args.heading_consumers {
+        let context =
+            okf_core::bundle::context::current_context(Some(&root.to_string_lossy()), None)?;
+        let graph = okf_core::graph::catalog::build_catalog_graph(&context, &[], false, None)?;
+        super::catalog::print_scope(&graph.scope, json)?;
+        super::heading_impact::report(
+            args,
+            &context,
+            &graph,
+            &changed,
+            None,
+            okf_core::bundle::snapshot_context::is_inspection_active(),
+            json,
+        )?
+    } else {
+        false
+    };
+    discovery_exit(&args.fail_on, ids.is_empty() && !heading_consumers)
 }
 
 /// Resolve the one declared input namespace before either standalone or catalog analysis.

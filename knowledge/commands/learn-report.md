@@ -10,17 +10,10 @@ sources:
 ---
 # okf learn report
 
-Rank affected invocations within each command and CLI version. See the [feedback guide](../guides/capture-local-feedback.md).
+List recognized patterns in descending order of affected invocations. Each row gives the command family, CLI version, number of invocations affected by that pattern, and total qualifying invocations for that family and version. An empty report means the store has no recorded patterns. See the [feedback guide](../guides/capture-local-feedback.md#optionally-count-recurring-cli-outcomes).
 
 ## Arguments
 
 _No arguments._
 
-Global `--json` requests NDJSON.
-
-Output stream: `feedback`.
-
-Supported global options: `--json`.
-
-Each row counts affected invocations within a command family and CLI version. Contention can cause a
-missed sample.
+[Global options and command support](../reference/cli-contracts.md#options-for-learn-report)

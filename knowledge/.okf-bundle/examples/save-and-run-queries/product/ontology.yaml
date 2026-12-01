@@ -1,0 +1,15 @@
+okf_ontology: '0.1'
+concepts:
+  Feature: {}
+  Note:
+    fields:
+      owner: {type: string}
+  Defect:
+    fields:
+      state: {type: string}
+    references:
+      blocks: {target: Feature, cardinality: '0..1'}
+      triage: {target: Note, cardinality: '0..1'}
+    relationships:
+      blocking: {reference: blocks, kind: blocks, inverse: is-blocked-by}
+      triage-note: {reference: triage, kind: has-triage-note, inverse: documents-defect}

@@ -10,7 +10,7 @@ OKF distinguishes format conformance, advisory quality checks, source health, an
 outcomes. Choose the check that answers your question instead of treating every successful command
 as proof that the bundle is complete, current, or verified.
 
-This guide covers the 0.6 CLI contracts. See [consistent command behavior](command-contracts.md)
+See [consistent command behavior](command-contracts.md)
 for capability examples and the [CLI reference](../commands/index.md) for exact options.
 
 ## Choose the right check
@@ -154,16 +154,17 @@ retried after an ambiguous outcome.
 
 ## Handle coordination and permission failures
 
-Plans, digests, and mutation previews do not publish authored content, but they acquire writer
-exclusion and may create coordination or temporary staging files. They can therefore fail on storage
-that ordinary queries can read. Use a writable checkout when you need a guarded baseline; do not
-treat an unguarded read as a substitute token.
+Ordinary working-tree reads and `changeset digest` use shared locks. They may create a coordination
+file. Changeset plans and mutation previews use exclusive locks and may need temporary staging
+space. A digest can be captured on read-only storage using the same rules as ordinary reads.
 
-Another cooperating writer can make the bundle temporarily busy. Wait for it to finish,
-then re-read and replan as necessary. A stale baseline is a conflict to resolve, not a reason
-to omit `--expect` from an already reviewed read-then-write workflow.
+When contention prevents a read session from opening, the command exits 3. The NDJSON trailer
+includes `lock-busy` in `reasons` and reports `retryable: true`. If only a secondary source is
+busy during exact acquisition, the result retains the other rows and marks the affected row
+unknown. Its diagnostic carries the retryable flag. A required unknown row yields exit 1,
+while an optional one can accompany exit 0. Retry after the holder releases the lock.
 
-Ordinary queries do not hold these writer locks. Neither journaled publication nor a baseline token
-makes multi-document working-tree reads atomic. External editors do not participate in CLI writer
-exclusion. Use supported immutable revision reads where appropriate, and avoid concurrent external
-edits when the workflow requires a stable working tree.
+A pending journal requires recovery. Invalid lock paths and permission failures report their own errors. Replan when the guarded baseline is stale.
+
+External editors do not participate in CLI locking. Use supported immutable revision reads when the
+workflow requires a fixed set of files.

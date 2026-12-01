@@ -27,7 +27,7 @@ into a fictional example that preserves the behavior you want to describe.
 ## Create a draft
 
 Choose `defect`, `feature-request`, `guidance-gap`, or `workflow-lesson`. For example, to request a
-simpler way to repeat a query, run:
+way to compare two search result pages, run:
 
 ```sh
 okf learn draft feature-request
@@ -35,10 +35,14 @@ okf learn draft feature-request
 
 The command prints a path and a Markdown template. Open that draft in your editor. Describe
 the task in invented terms, the steps the author takes today, and the result you want. For
-example, a fictional team might run two backlink commands to find notes about blocked features
-and want to save the sequence under a name. Replace real project names, paths, identifiers,
+example, a fictional team might compare two pages of matches by hand and want the command
+to identify concepts that appeared on both pages. Replace real project names, paths, identifiers,
 logs, personal details and usage counts with fictional details. For a defect, include the
 smallest synthetic reproduction. For a lesson, explain when the workaround applies.
+
+A draft ready for review might say:
+
+> When a fictional catalog changes between two searches, I compare the returned IDs by hand. I would like to see which IDs appeared on both pages so I can avoid reviewing a record twice.
 
 ## Preview and export the reviewed text
 

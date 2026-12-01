@@ -1,0 +1,7 @@
+catalog_version: 2
+default_bundle: demo.product
+bundles:
+  demo.product:
+    location: {type: directory, path: product}
+  demo.policy:
+    location: {type: directory, path: policy}

@@ -16,15 +16,13 @@ See the [bundle customization guide](../guides/customize-a-bundle.md) and
 
 | Argument | Type | Required | Description |
 |----------|------|----------|-------------|
-| `--check` | bool | no |  (default: `false`) |
-| `--rebuild` | bool | no |  (default: `false`) |
+| `--check` | flag | no | Check offline whether the accepted revisions are available locally, without fetching or rebuilding them |
+| `--rebuild` | flag | no | Quarantine damaged cache entries and rematerialize the selected dependencies at their accepted revisions |
 
-Global `--json` requests NDJSON.
+[Global options and command support](../reference/cli-contracts.md#options-for-catalog-sync)
 
-Output stream: `catalog-sync`.
+## Example
 
-Supported global options: `--bundle-id`, `--catalog`, `--json`.
-
-Materialize exact accepted revisions only; a missing lock does not authorize resolving a moving
-branch. --check is offline and cannot prove upstream reachability. Sync does not refresh
-fingerprints or execute upstream procedures.
+```sh
+okf catalog sync --check
+```

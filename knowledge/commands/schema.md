@@ -17,15 +17,11 @@ last_modified: 2026-10-04T20:39:29Z
 
 Prints machine-readable CLI metadata as NDJSON: every command with its group, mutation capability
 and conditions, typed arguments, possible values, bundle-resolution metadata, and output shape.
-Derived from the clap command tree, never hand-maintained, so an agent can discover the whole
-surface without hard-coding it.
+Argument definitions come from the CLI parser. The schema adds command metadata and record
+contracts. The first record advertises supported format versions and context compiler capabilities.
 
 ## Arguments
 
 _No arguments._
 
-This command is always NDJSON; `--json` is accepted but unnecessary.
-
-Output stream: `schema,command`.
-
-Supported global options: `--json`.
+[Global options and command support](../reference/cli-contracts.md#options-for-schema)

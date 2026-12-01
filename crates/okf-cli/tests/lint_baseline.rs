@@ -52,6 +52,40 @@ fn workspace(dir: &tempfile::TempDir) -> std::path::PathBuf {
     repo
 }
 
+#[cfg(unix)]
+#[test]
+fn standalone_heading_baseline_resolves_links_in_a_symlinked_snapshot_cache() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = workspace(&dir);
+    let cache = dir.path().join("snapshot-cache");
+    fs::create_dir(&cache).unwrap();
+    std::os::unix::fs::symlink(&cache, dir.path().join("cache")).unwrap();
+    fs::write(
+        root.join("okf-bundle.yaml"),
+        "manifest_version: 2\nsettings:\n  lint:\n    heading_reference: error\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("reader.md"),
+        "---\ntype: Note\n---\n[original](/manual.md#original)\n",
+    )
+    .unwrap();
+    let manual = root.join("manual.md");
+    fs::write(&manual, "---\ntype: Note\n---\n# Original\n").unwrap();
+    commit(&root);
+    let renamed = "---\ntype: Note\n---\n# Renamed\n";
+    fs::write(&manual, renamed).unwrap();
+
+    let rows = okf(&root, &["lint", "--baseline-ref", "HEAD"], 1);
+    assert!(comparison(&rows).iter().any(|row| {
+        row["classification"] == "introduced"
+            && row["identity"]["rule"] == "heading-reference"
+            && row["identity"]["code"] == "missing-heading"
+            && row["identity"]["concept"] == "/reader"
+    }));
+    assert_eq!(fs::read_to_string(manual).unwrap(), renamed);
+}
+
 #[test]
 fn threshold_round_trip_and_ref_parity() {
     let dir = tempfile::tempdir().unwrap();

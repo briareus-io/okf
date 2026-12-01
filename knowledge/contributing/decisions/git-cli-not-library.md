@@ -16,8 +16,10 @@ operation depend on a Git library.
 
 ## Choice
 
-Invoke Git through the Git port. Avoid gix/git2/libgit2 build dependencies. Git-based fingerprinting
-and revision operations require Git on PATH; other local operations remain usable without it.
+Use the Git executable for fingerprints, revision reads, and managed dependency acquisition.
+The fingerprint engine accepts a Git port for testing. Local revision inspection uses scoped
+read sessions that share repository discovery and object reads. Plain directory bundles remain
+usable on systems without Git.
 
 ## Alternatives
 

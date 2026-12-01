@@ -51,7 +51,11 @@ thread_local! {
     static STDOUT: RefCell<BufWriter<Stdout>> =
         RefCell::new(BufWriter::with_capacity(64 * 1024, Stdout(std::io::stdout())));
     static OPERATION: RefCell<Option<Operation>> = const { RefCell::new(None) };
+    static STREAM_BYTES: RefCell<Option<usize>> = const { RefCell::new(None) };
 }
+
+pub(crate) const COMPILER_STREAM_BYTES: usize = 64 * 1024 * 1024;
+const TRAILER_RESERVE_BYTES: usize = 64 * 1024;
 
 #[derive(Debug)]
 struct Operation {
@@ -64,11 +68,12 @@ struct Operation {
     expansion: &'static str,
     content: &'static str,
     reasons: Vec<String>,
+    retryable: bool,
     commit_reached: Option<Option<bool>>,
 }
 
 /// Start one versioned JSON operation stream after argument parsing succeeds.
-pub fn begin(command: &str, json: bool, write: bool, revision: bool) -> Result<()> {
+pub fn begin(command: &str, json: bool, write: bool, revision: bool, version: u8) -> Result<()> {
     if !json {
         return Ok(());
     }
@@ -112,11 +117,13 @@ pub fn begin(command: &str, json: bool, write: bool, revision: bool) -> Result<(
             expansion: "not-applicable",
             content: "not-applicable",
             reasons: Vec::new(),
+            retryable: false,
             commit_reached: None,
         });
     });
+    STREAM_BYTES.with(|state| *state.borrow_mut() = (version == 2).then_some(0));
     raw_line(
-        &serde_json::json!({"kind":"operation-start","schema_version":1,"command":command,"stream_version":1}),
+        &serde_json::json!({"kind":"operation-start","schema_version":1,"command":command,"stream_version":version}),
     )
 }
 
@@ -159,9 +166,34 @@ pub fn mark_content_complete() {
     });
 }
 
-pub fn mark_failure(code: i32, reason: &str) {
+pub(crate) fn compiler_coverage(
+    examination: &'static str,
+    matching: &'static str,
+    expansion: &'static str,
+    content: &'static str,
+) {
     OPERATION.with(|state| {
         if let Some(op) = state.borrow_mut().as_mut() {
+            op.examination = examination;
+            op.matching = matching;
+            op.expansion = expansion;
+            op.content = content;
+        }
+    });
+}
+
+pub(crate) fn mark_immutable_sources() {
+    OPERATION.with(|state| {
+        if let Some(op) = state.borrow_mut().as_mut() {
+            op.consistency = "immutable-revision";
+        }
+    });
+}
+
+pub fn mark_failure(code: i32, reason: &str, retryable: bool) {
+    OPERATION.with(|state| {
+        if let Some(op) = state.borrow_mut().as_mut() {
+            op.retryable = retryable;
             if code >= 2 {
                 if !op.reasons.iter().any(|r| r == "lint-baseline-incomplete") {
                     op.examination = "not-applicable";
@@ -220,10 +252,20 @@ pub fn complete(exit_code: i32) -> Result<()> {
     if let Some(commit) = op.commit_reached {
         record["commit_reached"] = serde_json::json!(commit);
     }
-    raw_line(&record)
+    if op.retryable {
+        record["retryable"] = serde_json::json!(true);
+    }
+    let result = raw_line(&record);
+    STREAM_BYTES.with(|state| *state.borrow_mut() = None);
+    result
 }
 
 fn raw_line(value: &Json) -> Result<()> {
+    if STREAM_BYTES.with(|state| state.borrow().is_some()) {
+        let bytes = serde_json::to_vec(value)
+            .map_err(|err| okf_core::error::OkfError::Internal(err.to_string()))?;
+        return compiler_line(&bytes, value["kind"] == "operation-complete");
+    }
     STDOUT.with(|output| {
         let mut output = output.borrow_mut();
         serde_json::to_writer(&mut *output, value).map_err(|error| {
@@ -235,6 +277,39 @@ fn raw_line(value: &Json) -> Result<()> {
         })?;
         output.write_all(b"\n").map_err(Into::into)
     })
+}
+
+fn compiler_line(bytes: &[u8], terminal: bool) -> Result<()> {
+    STREAM_BYTES.with(|state| {
+        let mut state = state.borrow_mut();
+        let Some(written) = state.as_mut() else {
+            return Err(okf_core::error::OkfError::Internal(
+                "compiler JSON record requires stream v2".into(),
+            ));
+        };
+        let limit = COMPILER_STREAM_BYTES - if terminal { 0 } else { TRAILER_RESERVE_BYTES };
+        let total = *written + bytes.len() + 1;
+        if total > limit {
+            return Err(okf_core::error::OkfError::classified(
+                okf_core::error::FailureReason::ResourceLimit,
+                "compiler stream exceeds its 64 MiB encoded byte limit",
+            ));
+        }
+        STDOUT.with(|output| {
+            let mut output = output.borrow_mut();
+            output.write_all(bytes)?;
+            output.write_all(b"\n")
+        })?;
+        *written = total;
+        Ok(())
+    })
+}
+
+pub(crate) fn print_query_result(encoded: &[u8]) -> Result<()> {
+    let mut record = b"{\"kind\":\"query-result\",\"schema_version\":1,\"result\":".to_vec();
+    record.extend_from_slice(encoded);
+    record.push(b'}');
+    compiler_line(&record, false)
 }
 
 #[derive(Debug)]
@@ -531,45 +606,26 @@ pub fn print_concept_lines(concept: &Concept, start: usize, end: usize, json: bo
 
 pub fn section_record(concept: &Concept, path: &[String]) -> Result<Json> {
     let source = writer::write_concept(concept)?;
-    let outline = headings(&source);
-    let mut ancestors: Vec<&Heading<'_>> = Vec::new();
-    let mut found = None;
-    for (i, h) in outline.iter().enumerate() {
-        while ancestors.last().is_some_and(|a| a.level >= h.level) {
-            ancestors.pop();
-        }
-        ancestors.push(h);
-        if ancestors
-            .iter()
-            .map(|a| a.text)
-            .eq(path.iter().map(String::as_str))
-            && found.replace(i).is_some()
-        {
-            return Err(okf_core::error::OkfError::Usage(format!(
-                "ambiguous heading path {path:?} in {}",
-                concept.id.0
-            )));
-        }
-    }
-    let i = found.ok_or_else(|| {
-        okf_core::error::OkfError::Usage(format!(
-            "heading path {path:?} missing in {}",
-            concept.id.0
-        ))
-    })?;
-    let h = &outline[i];
-    let end = outline[i + 1..]
-        .iter()
-        .find(|next| next.level <= h.level)
-        .map_or_else(|| source.lines().count(), |next| next.line - 1);
-    let text: String = source
-        .split_inclusive('\n')
-        .skip(h.line - 1)
-        .take(end - h.line + 1)
-        .collect();
-    Ok(
-        serde_json::json!({"kind":"section","id":concept.id.0,"path":path,"start":h.line,"end":end,"text":text}),
-    )
+    use okf_core::query::section::{SectionError, SectionIndex};
+
+    let body_start = source.len() - concept.body.len();
+    let lead_lines = source[..body_start].lines().count();
+    let span = SectionIndex::new(&concept.body)
+        .by_path(path)
+        .map_err(|error| {
+            let message = match error {
+                SectionError::Ambiguous => {
+                    format!("ambiguous heading path {path:?} in {}", concept.id.0)
+                }
+                _ => format!("heading path {path:?} missing in {}", concept.id.0),
+            };
+            okf_core::error::OkfError::Usage(message)
+        })?;
+    Ok(serde_json::json!({
+        "kind":"section","id":concept.id.0,"path":path,
+        "start":lead_lines + span.start_line(),"end":lead_lines + span.end_line(),
+        "text":&concept.body[span.bytes()]
+    }))
 }
 pub fn print_section(record: &Json, json: bool) -> Result<()> {
     mark_partial("content", "section-only");

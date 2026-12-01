@@ -3,7 +3,9 @@ type: Command
 group: mutate
 mutates: true
 title: okf mv
-description: Moves or renames a concept and rewrites every inbound link.
+description: >-
+  Moves a concept and rewrites its affected links and references within the selected
+  bundle.
 sources:
 - resource: crates/okf-cli/src/commands/mutate.rs
   kind: git-path
@@ -19,8 +21,10 @@ Moves or renames a concept and rewrites body links, ontology references, and sta
 
 Moves rewrite declared nested-reference occurrences and curated navigation within the selected
 bundle. Publication is journaled per file. Cross-bundle move orchestration remains unsupported.
-Inspect explicit-scope consumers and coordinate reviewed changes across bundles manually; a
+Use [backlinks](backlinks.md) to inspect incoming references and [affected](affected.md) to check consumers in the relevant bundle scope. Coordinate changes in those bundles separately; a
 single-bundle move cannot establish that every external consumer was repaired.
+
+For a preview before moving a concept, follow the [worked changeset](../guides/reorganize-a-bundle.md). It shows the affected files and how to inspect the rewritten links.
 
 ## Arguments
 
@@ -28,17 +32,7 @@ single-bundle move cannot establish that every external consumer was repaired.
 |----------|------|----------|-------------|
 | `<old>` | positional | yes | Existing concept id |
 | `<new>` | positional | yes | New concept id |
-| `<bundle>` | positional | no | Bundle directory (explicit, then $OKF_BUNDLE, nearest okf.toml, or current directory) |
-| `--require-ontology-gate` | bool | no | Require the ontology write gate even when bundle policy leaves it disabled (default: `false`) |
+| `<bundle>` | positional | no | Bundle directory |
+| `--require-ontology-gate` | flag | no | Require the ontology write gate even when bundle policy leaves it disabled |
 
-Global `--json` requests NDJSON. The optional trailing `bundle` positional is a path; `--bundle-id` selects a catalog identity. Selection uses explicit path or ID, `$OKF_BUNDLE` (path), registered containing bundle, configured default, sole catalog entry, then uncataloged cwd. Selection and examination scope are separate.
-
-Output stream: `change`.
-
-Supported global options: `--bundle-id`, `--catalog`, `--catalog-scope`, `--context`, `--guidance`, `--json`, `--scope-bundle`, `--selection`.
-
-Moves rewrite inline/reference-style Markdown, self-links, declared simple/nested references, and
-curated index/log links within the selected bundle. File/text fingerprint sources retain bundle-root
-semantics; Git sources retain worktree-root semantics. Destinations must be absent. The complete
-write set is prevalidated and journaled for rollback. Use changeset plan/apply for coordinated
-moves, replacement, splits, or cleanup. Cross-bundle referrers are not rewritten.
+[Global options and command support](../reference/cli-contracts.md#options-for-mv)

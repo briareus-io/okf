@@ -1,11 +1,11 @@
 //! Re-record fingerprints after a change is acknowledged (the "it's in sync again" op).
 //!
 //! `refresh` recomputes the current fingerprint for each of a concept's `sources[]` via
-//! [`fingerprint::Engine`] and rewrites only the fingerprint value — `resource`, `kind` and every
+//! [`Engine`] and rewrites only the fingerprint value — `resource`, `kind` and every
 //! `extra` key (`id`, `author`, `usage_count`, …) are preserved via [`Source`]'s round-trip;
 //! only `fingerprint` is replaced. The operation time is returned as runtime output, not written
-//! into standard source metadata. Because `okf stale` derives drift by comparing recorded vs. recomputed
-//! fingerprints, refreshing them is exactly what clears a concept's stale status.
+//! into standard source metadata. Refreshing a fingerprint clears drift against that baseline.
+//! Expiry is evaluated separately from the concept’s `stale_after` timestamp.
 //!
 //! A declared fingerprint that cannot be recomputed blocks publication.
 use std::path::{Path, PathBuf};

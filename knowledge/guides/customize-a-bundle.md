@@ -2,15 +2,9 @@
 type: Guide
 audience: user
 uses:
-- /commands/init
-- /commands/add
 - /commands/bundle-context
-- /commands/bundle-validate
-- /commands/validate
 - /commands/lint
 - /commands/list
-- /commands/docs
-- /commands/ontology-add
 title: Customize a bundle
 description: >-
   Keep portable settings, task guidance, workflows, and supporting resources with a
@@ -19,161 +13,14 @@ description: >-
 # Customize a bundle
 
 A requirements team wants every author to preserve source URLs and wants a standard procedure
-for importing a specification. The bundle manifest can carry both. This example also defines
-a filtered inventory of notes. Start in an empty working directory and run commands from that
-directory throughout.
+for importing a specification. When someone requests an import, the agent should ask which document
+to use and return both the requirements and any unresolved questions. The manifest makes those
+expectations available to every author.
 
-## Give the bundle one note
-
-Create a bundle named `bundle`.
-
-```sh
-okf init bundle
-```
-
-Declare the note type. This creates or updates `bundle/ontology.yaml`.
-
-```sh
-okf ontology add Note bundle
-```
-
-Add a note that the inventory can find.
-
-```sh
-okf add notes/overview bundle --type Note --title "Vendor documentation" --description "Requirements collected from selected sources." --body "Record source observations separately from current facts."
-```
-
-## Define instructions, a workflow, and a view
-
-Create the following two files, including the directories in their paths. The first file gives
-an author the procedure to follow when someone requests a specification import.
-
-**File: `bundle/.okf-bundle/references/import-specification.md`**
-
-```markdown
-# Import a supplied specification
-
-Establish which supplied document the source input identifies and the requested scope.
-Create requirements with provenance. Preserve source URLs without following every URL
-mentioned in the document. Report created concepts, unresolved questions, and validation.
-Use the selected review_level when explaining the evidence review.
-```
-
-The manifest below makes the URL-preservation rule bundle-wide and adds a rule specific to
-relationship reads. The named workflow takes a required `source` and an optional `review_level`.
-The `overview` view selects fields for display and the `documented-notes` preset selects concepts.
-
-**File: `bundle/okf-bundle.yaml`**
-
-```yaml
-manifest_version: 1
-description: Requirements extracted from selected vendor documentation.
-settings:
-  ontology: ontology.yaml
-  lint:
-    source_unrecorded: warn
-    missing_description: warn
-  views:
-    overview:
-      columns: ["$id", title, description]
-      extended_output: true
-  query_presets:
-    documented-notes:
-      description: Notes in this documentation bundle.
-      operations: [search, list]
-      query:
-        type: Note
-guidance:
-  display:
-    json: full
-    text: summary
-  instructions: |
-    Preserve supplied source URLs. Do not fetch URL-valued fields merely
-    because they appear in a document; fetch only within the user's request.
-  rules:
-    - id: relationship-evidence
-      operations: [links, backlinks]
-      instructions: |
-        A reference alone does not establish agreement or acceptance.
-workflows:
-  import-specification:
-    description: Import a supplied specification under the authoring conventions.
-    instructions_file: .okf-bundle/references/import-specification.md
-    outputs:
-      - Imported requirement records
-      - A list of unresolved questions
-    inputs:
-      source:
-        type: string
-        required: true
-        description: Identifier of the document supplied for this task.
-      review_level:
-        type: enum
-        values: [standard, detailed]
-        default: standard
-```
-
-Check the manifest. A successful validation confirms its schema and configured resources.
-
-```sh
-okf bundle validate bundle
-```
-
-Generate navigation for this new example bundle. In a bundle with curated indexes this
-command replaces authored index prose.
-
-```sh
-okf docs bundle --format index
-```
-
-Validate the knowledge documents using the bundle profile. Its scope excludes the workflow
-instructions in `.okf-bundle/`, which have no concept frontmatter.
-
-```sh
-okf validate bundle --profile bundle
-```
-
-The manifest travels with the bundle. `manifest_version` names the schema version. A catalog
-owns workspace IDs and locations. [Configuration](../reference/configuration.md) describes
-the precedence of these settings.
-
-## Display the inventory and check its quality
-
-Apply the preset and view together.
-
-```sh
-okf list bundle --preset documented-notes --view overview --json
-```
-
-Expect one `projection` record for `/notes/overview` with the selected ID, title and
-description. The manifest’s `extended_output: true` enables this view for JSON. To inspect
-the filters that the preset contributes before running a query, request its context.
-
-```sh
-okf bundle context bundle --operation list --query '{"preset":"documented-notes"}' --json
-```
-
-The `effective-query` record contains the `Note` type filter. A preset can also select the
-starting concepts for a [saved query](save-and-run-queries.md).
-
-Check the manifest’s lint policy separately. The example should pass; a warning reaches the
-failure threshold specified here.
-
-```sh
-okf lint bundle --fail-on warn --json
-```
+Open the [vendor requirements example](../.okf-bundle/examples/customize-a-bundle/README.md) and run
+the commands from the directory containing `bundle`.
 
 ## Select instructions for a task
-
-Request both planned operations together when checking relationship evidence.
-
-```sh
-okf bundle context bundle --operation links --operation backlinks --json
-```
-
-Look for the global instruction and the matching `relationship-evidence` rule. The rule's
-applicability comes from its `operations` list. Plain `bundle context` shows the inventory,
-and `--all` returns bodies for inspection.
 
 Read the import instructions and expected deliverables before selecting a review level.
 
@@ -200,6 +47,23 @@ The workflow record reports `inputs_complete: true` and the effective values. Om
 the missing input. Selecting the workflow loads instructions for an author. The author still
 needs to inspect the document, perform the requested import, and verify the result.
 
+The author controls this behavior in two places. The
+[manifest](../.okf-bundle/examples/customize-a-bundle/bundle/okf-bundle.yaml) names the required
+input, default review level, expected outputs, and instructions file. The
+[workflow instructions](../.okf-bundle/examples/customize-a-bundle/bundle/.okf-bundle/references/import-specification.md)
+tell the agent how to handle source URLs. Changing the view that displays notes does not change
+those instructions.
+
+The example also has rules for specific commands. To see what applies while examining relationships, request both operations together.
+
+```sh
+okf bundle context bundle --operation links --operation backlinks --json
+```
+
+Look for the global instruction and the matching `relationship-evidence` rule. The rule's
+applicability comes from its `operations` list. Plain `bundle context` shows the inventory,
+and `--all` returns bodies for inspection.
+
 ### Reuse an instruction file
 
 A rule and a workflow can point to the same bundle-relative `instructions_file`. When both are
@@ -208,6 +72,32 @@ For example, if global guidance and the import workflow share a file, the workfl
 `Same instructions as [rule $global]` along with its own inputs and outputs. A summary alone
 does not deliver the file. In JSON, resolve `content: shared` through `instructions_ref.kind`
 and `instructions_ref.id` within the same bundle. The referring record supplies its own role.
+
+## Display the inventory and check its quality
+
+Apply the preset and view together.
+
+```sh
+okf list bundle --preset documented-notes --view overview --json
+```
+
+Expect one `projection` record for `/notes/overview` with the selected ID, title and
+description. The manifest’s `extended_output: true` enables this view for JSON. To inspect
+the filters that the preset contributes before running a query, request its context.
+
+```sh
+okf bundle context bundle --operation list --query '{"preset":"documented-notes"}' --json
+```
+
+The `effective-query` record contains the `Note` type filter. A preset can also select the
+starting concepts for a [saved query](save-and-run-queries.md).
+
+Check the manifest’s lint policy separately. The example should pass; a warning reaches the
+failure threshold specified here.
+
+```sh
+okf lint bundle --fail-on warn --json
+```
 
 ## Check context freshness before using it
 

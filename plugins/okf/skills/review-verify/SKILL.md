@@ -44,6 +44,11 @@ authority.
    and linked concepts. For sliced reads, track sections/claims covered and continue through the
    remaining document. Do not append document-wide verification after reviewing only selected
    sections.
+   An acquired query or exact section can supply evidence for the declared review scope.
+   Check the selected coverage, sources, and observation time. Treat the query producer's
+   requirement outcomes and claims as producer evidence. Record what the named reviewer
+   independently checked. Continue reading through the full document and relevant sources
+   before appending a document-wide verification event.
 3. Choose the source path base before reading evidence. For `file`, `line-range`, and
    `markdown-heading` sources, run `okf artifact resolve <resource> <bundle>` and bounded
    `okf artifact show <resource> <bundle>` without `--from` so the path resolves against the selected bundle root.

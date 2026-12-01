@@ -3,9 +3,7 @@ type: Command
 group: mutate
 mutates: true
 title: okf verify
-description: >-
-  Appends a verified entry, the write side of trust, raising a concept's derived tier
-  (unverified to machine-confirmed to human-reviewed).
+description: Record a document-level verification event with the reviewer and time.
 sources:
 - resource: crates/okf-cli/src/commands/schema.rs
   kind: git-path
@@ -22,12 +20,16 @@ Appends a valid document-level `{by, at}` verification event after content has b
 | Argument | Type | Required | Description |
 |----------|------|----------|-------------|
 | `<concept>` | positional | yes | Concept id to verify |
-| `<bundle>` | positional | no | Bundle directory (explicit, then $OKF_BUNDLE, nearest okf.toml, or current directory) |
+| `<bundle>` | positional | no | Bundle directory |
 | `--by <value>` | string | yes | The reviewing actor (e.g. `human:andrey` or `process:ci`) |
-| `--require-ontology-gate` | bool | no | Require the ontology write gate even when bundle policy leaves it disabled (default: `false`) |
+| `--require-ontology-gate` | flag | no | Require the ontology write gate even when bundle policy leaves it disabled |
 
-Global `--json` requests NDJSON. The optional trailing `bundle` positional is a path; `--bundle-id` selects a catalog identity. Selection uses explicit path or ID, `$OKF_BUNDLE` (path), registered containing bundle, configured default, sole catalog entry, then uncataloged cwd. Selection and examination scope are separate.
+[Global options and command support](../reference/cli-contracts.md#options-for-verify)
 
-Output stream: `change`.
+## Example
 
-Supported global options: `--bundle-id`, `--catalog`, `--context`, `--guidance`, `--json`, `--selection`.
+The [source maintenance guide](../guides/maintain-source-backed-knowledge.md) creates `notes/service` in a practice bundle named `bundle`. After comparing its retry claim with the service configuration, replace `YOUR_REVIEWER_ID` with your own reviewer identity, including the actor prefix (for example, `human:` followed by your name).
+
+```sh
+okf verify notes/service bundle --by YOUR_REVIEWER_ID
+```

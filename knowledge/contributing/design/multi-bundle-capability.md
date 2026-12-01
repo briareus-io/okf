@@ -39,25 +39,19 @@ See §§2–6 and §8.
 
 | Addition | Effect on OKF compatibility |
 | --- | --- |
-| Catalog and TOML settings | Optional tool configuration; neither becomes a required bundle file |
+| Catalog and bundle manifest | Optional tool configuration. A standalone bundle can be read without either file. |
 | Bundle ID | Qualifies CLI targets without changing standard concept IDs |
 | `bundle_ref` source metadata | Producer-defined extension; ordinary `resource` retains its meaning |
 | Catalog registration and boundary checks | Tool configuration errors, not new concept-conformance rules |
 | Missing cross-bundle targets | Warnings by default, separately configurable for CI; broken links remain consumable |
 | Optional snapshot expectations | Extra resolution metadata; no new mandatory provenance or verification fields |
 
-The design does not intentionally override an OKF normative requirement or impose additional
-conformance requirements. It preserves optional metadata, unknown fields, and ordinary single-bundle
-use. Rejecting a catalog configuration must not be reported as invalid OKF content; the underlying
-bundle can still be addressed directly.
+The CLI validates catalog configuration separately from concept conformance. A standalone bundle
+can be addressed by path when a discovered catalog is invalid.
 
-There is a portability limitation: OKF describes a bundle as a self-contained distribution
-unit. Relative references to sibling bundles depend on the surrounding layout. They retain
-ordinary path semantics, but distributing just one directory may leave broken references.
-Consequently, this mode provides **layout-preserving portability**, not independently
-self-contained distribution or a guarantee that every reader permits access outside a
-selected bundle root. This limit is explicit rather than addressed by changing path meaning.
-No stronger claim of universal reader interoperability is made.
+Relative references to sibling bundles depend on the surrounding layout. A distribution that
+uses those paths must preserve the relative positions of the directories for its links to resolve.
+Readers that restrict access to one bundle may still be unable to follow those links.
 
 ## Selection and effective paths
 
@@ -72,10 +66,8 @@ and ontology discovery. For precedence and legacy layout compatibility, see
 ## Reference resolution
 
 The CLI resolves an ordinary local path, identifies the registered root containing its target, and
-assigns the qualified target. It must not collapse an above-root traversal into an unrelated concept
-inside the source bundle. This extends current single-bundle graph resolution specifically for
-registered cross-bundle concept targets; it does not grant general unrestricted artifact reads
-outside a bundle.
+assigns the qualified target. It preserves above-root traversal while identifying registered
+cross-bundle concept targets. Artifact reads have their own scope and path checks.
 
 The extension is optional. Ordinary links can become cross-bundle edges through their resolved
 target location without additional metadata. Existing internal links retain their meaning. An

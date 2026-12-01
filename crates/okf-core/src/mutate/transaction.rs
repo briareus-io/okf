@@ -3,9 +3,10 @@
 //! Each file is atomically replaced; the set is journaled, not a filesystem-wide atomic
 //! snapshot. Cooperating writers refuse a pending journal. Recovery rolls back only when
 //! every file still matches its before/after image, never overwriting intervening edits.
-use crate::error::{OkfError, Result};
+use crate::error::{FailureReason, OkfError, Result};
 use serde::{Deserialize, Serialize};
 use std::cell::Cell;
+use std::fs::TryLockError;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 
@@ -175,72 +176,103 @@ pub fn reader_locks(roots: &[PathBuf]) -> Result<Vec<ReaderGuard>> {
         .collect::<Result<std::collections::BTreeSet<_>>>()?;
     let mut guards = Vec::new();
     for root in roots {
-        // Managed snapshots and protected remote checkouts cannot be published
-        // by OKF. Never create coordination state inside those read-only trees.
-        match crate::bundle::remote::ensure_writable(&root) {
-            Err(OkfError::Policy(_)) => {
-                ensure_read_idle(&root)?;
-                continue;
-            }
-            Err(error) => return Err(error),
-            Ok(()) => {}
+        let access = crate::bundle::remote::ensure_writable(&root);
+        if let Some(guard) = reader_lock(root, access)? {
+            guards.push(guard);
         }
-        let path = root.join(LOCK);
-        let file = match std::fs::symlink_metadata(&path) {
-            Ok(meta) => {
-                if !meta.is_file() || meta.file_type().is_symlink() {
-                    return Err(usage("transaction lock must be a regular file"));
-                }
-                std::fs::File::open(&path)?
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                if std::fs::metadata(&root)?.permissions().readonly() {
-                    // A read-only directory cannot acquire a new writer lock.
-                    // Changing permissions is an external filesystem mutation,
-                    // outside the cooperative publication guarantee.
-                    ensure_read_idle(&root)?;
-                    continue;
-                }
-                match std::fs::OpenOptions::new()
-                    .read(true)
-                    .write(true)
-                    .create_new(true)
-                    .open(&path)
-                {
-                    Ok(file) => file,
-                    Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-                        let meta = std::fs::symlink_metadata(&path)?;
-                        if !meta.is_file() || meta.file_type().is_symlink() {
-                            return Err(usage("transaction lock must be a regular file"));
-                        }
-                        std::fs::File::open(&path)?
-                    }
-                    Err(error) => return Err(error.into()),
-                }
-            }
-            Err(error) => return Err(error.into()),
-        };
-        file.try_lock_shared().map_err(|error| {
-            usage(format!(
-                "transaction is still active; read refused for {}: {error}",
-                root.display()
-            ))
-        })?;
-        let guard = ReaderGuard { file, root };
-        ensure_read_idle(&guard.root)?;
-        guards.push(guard);
     }
     Ok(guards)
 }
 
+/// Guard one explicitly selected root without consulting ambient catalog or selection state.
+/// Pass `read_only` for protected registrations and immutable revisions.
+#[must_use = "the lock is released when the guard is dropped"]
+pub(crate) fn reader_lock_explicit(root: &Path, read_only: bool) -> Result<Option<ReaderGuard>> {
+    let root = root.canonicalize()?;
+    if read_only {
+        ensure_read_idle(&root)?;
+        return Ok(None);
+    }
+    let access = crate::bundle::remote::ensure_unmanaged_writable(&root);
+    reader_lock(root, access)
+}
+
+fn reader_lock(root: PathBuf, access: Result<()>) -> Result<Option<ReaderGuard>> {
+    // Managed snapshots and protected remote checkouts cannot be published
+    // by OKF. Never create coordination state inside those read-only trees.
+    match access {
+        Err(OkfError::Policy(_)) => {
+            ensure_read_idle(&root)?;
+            return Ok(None);
+        }
+        Err(error) => return Err(error),
+        Ok(()) => {}
+    }
+    let path = root.join(LOCK);
+    let file = match std::fs::symlink_metadata(&path) {
+        Ok(meta) => {
+            if !meta.is_file() || meta.file_type().is_symlink() {
+                return Err(usage("transaction lock must be a regular file"));
+            }
+            std::fs::File::open(&path)?
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            if std::fs::metadata(&root)?.permissions().readonly() {
+                // A read-only directory cannot acquire a new writer lock.
+                // Changing permissions is an external filesystem mutation,
+                // outside the cooperative publication guarantee.
+                ensure_read_idle(&root)?;
+                return Ok(None);
+            }
+            match std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .create_new(true)
+                .open(&path)
+            {
+                Ok(file) => file,
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                    let meta = std::fs::symlink_metadata(&path)?;
+                    if !meta.is_file() || meta.file_type().is_symlink() {
+                        return Err(usage("transaction lock must be a regular file"));
+                    }
+                    std::fs::File::open(&path)?
+                }
+                Err(error) => return Err(error.into()),
+            }
+        }
+        Err(error) => return Err(error.into()),
+    };
+    file.try_lock_shared().map_err(|error| match error {
+        TryLockError::WouldBlock => OkfError::classified(
+            FailureReason::LockBusy,
+            format!(
+                "transaction is still active; read refused for {}",
+                root.display()
+            ),
+        ),
+        TryLockError::Error(error) => OkfError::io_with(
+            format!(
+                "cannot acquire transaction read lock for {}: {error}",
+                root.display()
+            ),
+            error,
+        ),
+    })?;
+    let guard = ReaderGuard { file, root };
+    ensure_read_idle(&guard.root)?;
+    Ok(Some(guard))
+}
+
 fn ensure_read_idle(root: &Path) -> Result<()> {
-    if std::fs::symlink_metadata(root.join(JOURNAL)).is_ok() {
-        return Err(usage(format!(
+    match std::fs::symlink_metadata(root.join(JOURNAL)) {
+        Ok(_) => Err(usage(format!(
             "pending transaction; read refused for {}; run `okf changeset recover` before reading",
             root.display()
-        )));
+        ))),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error.into()),
     }
-    Ok(())
 }
 
 #[must_use = "the lock is released when the guard is dropped"]
@@ -1082,23 +1114,18 @@ mod tests {
                 change("b.txt", None, Some("b")),
             ],
             &mut |_| {
-                assert!(
-                    reader_locks(&roots)
-                        .unwrap_err()
-                        .to_string()
-                        .contains("transaction is still active")
-                );
+                let error = reader_locks(&roots).unwrap_err();
+                assert_eq!(error.exit_code(), 3);
+                assert_eq!(error.reason(), Some(FailureReason::LockBusy));
+                assert!(error.to_string().contains("transaction is still active"));
                 Ok(())
             },
         )
         .unwrap();
         fs::create_dir(root.path().join(JOURNAL)).unwrap();
-        assert!(
-            reader_locks(&roots)
-                .unwrap_err()
-                .to_string()
-                .contains("pending transaction")
-        );
+        let error = reader_locks(&roots).unwrap_err();
+        assert_eq!(error.reason(), None);
+        assert!(error.to_string().contains("pending transaction"));
         recover(root.path()).unwrap();
         assert!(reader_locks(&roots).is_ok());
     }

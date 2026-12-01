@@ -17,5 +17,5 @@ Use this manual through Markdown links or `okf browse knowledge`.
 - [Getting started](getting-started/index.md)
 - [Guides](guides/index.md)
 - [Reference](reference/index.md)
-- [References](references/index.md)
+- [Worked artifacts](references/index.md)
 - [Skills](skills/index.md)

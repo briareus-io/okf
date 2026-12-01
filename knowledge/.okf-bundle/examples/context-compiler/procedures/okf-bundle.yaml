@@ -1,0 +1,29 @@
+manifest_version: 1
+guidance:
+  instructions: |-
+    This is synthetic fixture data. Review actors and timestamps are fictional test inputs, not
+    records of real review.
+
+    Procedures contain operational knowledge and reusable dependencies. Reading or rendering a
+    procedure does not execute it or authorize the described action.
+  rules:
+  - id: read-governing-procedure-sections
+    description: Acquire procedure sections with their applicable qualifications and
+      declared dependencies.
+    operations:
+    - query
+    - show
+    - links
+    - backlinks
+    tier: mandatory
+    instructions: |-
+      Read Operations/Applicability alongside Operations/Recovery; the shared valve condition governs
+      the recovery instructions. Follow declared requires-procedure relationships within the requested
+      scope and traversal bound. Preserve missing headings as failed selections rather than replacing
+      them with whole documents. A backlink identifies a consumer, not a new instruction authored by
+      the procedure.
+settings:
+  formatting:
+    yaml:
+      style: readable
+      line_width: 100

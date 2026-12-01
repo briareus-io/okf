@@ -25,7 +25,7 @@ Register this repository in Claude Code:
 This adds the marketplace. You can also supply a Git URL or local path. Install its OKF plugin:
 
 ```text
-/plugin install okf
+/plugin install okf@okf-marketplace
 ```
 
 ### Codex
@@ -64,10 +64,8 @@ The skills are namespaced by the plugin in both agents:
 | Capture local authoring feedback | `/okf:feedback` | `$okf:feedback` |
 | Reorganize the tree | `/okf:reorganize` | `$okf:reorganize` |
 
-The skills drive the `okf` CLI, so install the binary too (`cargo install --path crates/okf-cli`,
-or `cargo xtask install`). Each skill links directly to command pages for frequent tasks. Its generated `references/cli.md` indexes the remaining workflow commands alongside those shortcuts. The plugin bundles one reference per command and links to individual record shapes. If the installed
-binary version differs from the generated reference, command-specific `--help` is authoritative.
-Run `cargo xtask skills` and `cargo xtask docs --check` in CI to validate authored command examples,
-reference coverage, and generated documentation.
+Install a compatible [CLI](installation.md) and ensure the agent can find it on PATH.
+The plugin checks the selected executable before using it. Run `okf <command> --help`
+to inspect the arguments of an installed command.
 
-Start with [installation](installation.md) for a compatible CLI. Choose [retrieval](../skills/retrieval.md) for questions, [ingest](../skills/ingest.md) for repository research, or [update](../skills/update.md) after source changes. See the [workflow index](../skills/index.md) for all skills.
+Choose [retrieval](../skills/retrieval.md) for questions, [ingest](../skills/ingest.md) for repository research, or [update](../skills/update.md) after source changes. See the [workflow index](../skills/index.md) for all skills.

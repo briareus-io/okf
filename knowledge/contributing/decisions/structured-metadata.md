@@ -41,8 +41,8 @@ AND, facets concern examined matches before paging, and bounded expansion report
 display and projection records preserve authored metadata. Index coverage is a read-only local
 navigation check; optional indexes do not become a conformance requirement.
 
-[Explicit structured mutation inputs](structured-authoring.md) now author these values and
-declarations through CLI YAML inputs, object paths, concrete patches and atomic ontology changes.
+Authors can update these values and declarations with YAML inputs, object paths, concrete patches,
+and coordinated ontology changes. See [structured mutation inputs](structured-authoring.md).
 Query selectors and inverse views retain their read interpretation; mutation does not assert
 verification, target consent, or policy compliance.
 

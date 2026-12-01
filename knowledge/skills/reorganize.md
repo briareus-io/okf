@@ -6,6 +6,7 @@ uses:
 - /commands/list
 - /commands/graph
 - /commands/artifact-list
+- /commands/affected
 - /commands/mv
 - /commands/links
 - /commands/backlinks
@@ -17,7 +18,7 @@ uses:
 title: okf:reorganize skill
 description: >-
   Moves concepts while rebasing body links and standard source resources, preserving
-  opaque artifacts and validating regenerated indexes.
+  opaque artifacts and maintaining curated navigation.
 sources:
 - resource: plugins/okf/skills/reorganize/references/cli.md
   kind: git-path
@@ -38,6 +39,6 @@ The workflow connects [list](../commands/list.md), [graph](../commands/graph.md)
 [docs](../commands/docs.md), and [diff](../commands/diff.md). Route prose changes through
 [update](update.md) and subsequent review through [review-verify](review-verify.md).
 
-Use [catalog](../commands/catalog.md) inspection to establish effective identity, local locations
-and interpretation settings. Additional bundle examination is explicit; report unavailable members
-and keep current candidates separate from requested snapshot evidence.
+For moves that change section consumers, use [affected](../commands/affected.md) with
+`--heading-consumers` to find affected references and saved queries. Inspect coverage gaps
+and rerun affected queries with their original inputs and scope.

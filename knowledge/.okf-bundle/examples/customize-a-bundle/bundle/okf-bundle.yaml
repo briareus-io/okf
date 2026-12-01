@@ -1,0 +1,45 @@
+manifest_version: 1
+description: Requirements extracted from selected vendor documentation.
+settings:
+  ontology: ontology.yaml
+  lint:
+    source_unrecorded: warn
+    missing_description: warn
+  views:
+    overview:
+      columns: ["$id", title, description]
+      extended_output: true
+  query_presets:
+    documented-notes:
+      description: Notes in this documentation bundle.
+      operations: [search, list]
+      query:
+        type: Note
+guidance:
+  display:
+    json: full
+    text: summary
+  instructions: |
+    Preserve supplied source URLs. Do not fetch URL-valued fields merely
+    because they appear in a document; fetch only within the user's request.
+  rules:
+    - id: relationship-evidence
+      operations: [links, backlinks]
+      instructions: |
+        A reference alone does not establish agreement or acceptance.
+workflows:
+  import-specification:
+    description: Import a supplied specification under the authoring conventions.
+    instructions_file: .okf-bundle/references/import-specification.md
+    outputs:
+      - Imported requirement records
+      - A list of unresolved questions
+    inputs:
+      source:
+        type: string
+        required: true
+        description: Identifier of the document supplied for this task.
+      review_level:
+        type: enum
+        values: [standard, detailed]
+        default: standard

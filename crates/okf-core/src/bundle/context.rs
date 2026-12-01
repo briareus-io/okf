@@ -1,6 +1,7 @@
 //! Selection and catalog discovery, independent from examination scope.
 use super::catalog::{Catalog, absolute, load_catalog};
 use super::config::{BundleSelector, Config, find_config, load_config};
+use super::remote::CacheLocation;
 use crate::error::{OkfError, Result};
 use std::path::{Path, PathBuf};
 
@@ -36,7 +37,7 @@ pub fn resolve_context_with(
     catalog_env: Option<&str>,
     overrides_env: Option<&str>,
 ) -> Result<Context> {
-    resolve_context_impl(path, id, env, cwd, catalog_env, overrides_env, false)
+    resolve_context_impl(path, id, env, cwd, catalog_env, overrides_env, load_catalog)
 }
 pub fn resolve_selection_context_with(
     path: Option<&str>,
@@ -46,7 +47,34 @@ pub fn resolve_selection_context_with(
     catalog_env: Option<&str>,
     overrides_env: Option<&str>,
 ) -> Result<Context> {
-    resolve_context_impl(path, id, env, cwd, catalog_env, overrides_env, true)
+    resolve_context_impl(
+        path,
+        id,
+        env,
+        cwd,
+        catalog_env,
+        overrides_env,
+        super::catalog::load_catalog_for_selection,
+    )
+}
+pub(crate) fn resolve_selection_context_with_cache(
+    path: Option<&str>,
+    id: Option<&str>,
+    env: Option<&str>,
+    cwd: &Path,
+    catalog_env: Option<&str>,
+    overrides_env: Option<&str>,
+    cache: &CacheLocation,
+) -> Result<Context> {
+    resolve_context_impl(
+        path,
+        id,
+        env,
+        cwd,
+        catalog_env,
+        overrides_env,
+        |p, overrides| super::catalog::load_catalog_for_selection_with_cache(p, overrides, cache),
+    )
 }
 fn resolve_context_impl(
     path: Option<&str>,
@@ -55,7 +83,7 @@ fn resolve_context_impl(
     cwd: &Path,
     catalog_env: Option<&str>,
     overrides_env: Option<&str>,
-    selection_only: bool,
+    load: impl FnOnce(&Path, Option<&Path>) -> Result<Catalog>,
 ) -> Result<Context> {
     if path.is_some() && id.is_some() {
         return Err(OkfError::Usage(
@@ -95,19 +123,43 @@ fn resolve_context_impl(
     }
     let catalog = match selected_catalog
         .as_ref()
-        .map(|p| {
-            if selection_only {
-                super::catalog::load_catalog_for_selection(p, overrides.as_deref())
-            } else {
-                load_catalog(p, overrides.as_deref())
-            }
-        })
+        .map(|p| load(p, overrides.as_deref()))
         .transpose()
     {
         Ok(catalog) => catalog,
         Err(_) if explicit_catalog.is_none() && (path.is_some() || env.is_some()) => None,
         Err(error) => return Err(error),
     };
+    select_context(
+        path.map(|path| cwd.join(path)),
+        id,
+        env.filter(|env| !env.is_empty()).map(|env| cwd.join(env)),
+        cwd,
+        catalog,
+        config,
+        config_path,
+    )
+}
+
+/// Resolve a primary from the interpretation inputs already selected by the caller.
+pub(crate) fn select_context(
+    path: Option<PathBuf>,
+    id: Option<&str>,
+    env: Option<PathBuf>,
+    cwd: &Path,
+    catalog: Option<Catalog>,
+    config: Config,
+    config_path: Option<PathBuf>,
+) -> Result<Context> {
+    if path.is_some() && id.is_some() {
+        return Err(OkfError::usage(
+            "bundle path and --bundle-id are conflicting selectors",
+        ));
+    }
+    let base = config_path
+        .as_ref()
+        .and_then(|path| path.parent())
+        .unwrap_or(cwd);
     if let (Some(catalog), Some(old)) = (&catalog, &config.default_bundle)
         && let Some(new) = &catalog.default_bundle
     {
@@ -165,11 +217,11 @@ fn resolve_context_impl(
         })
     };
     let primary = if let Some(path) = path {
-        path_selection(cwd.join(path))?
+        path_selection(path)?
     } else if let Some(id) = id {
         id_selection(id)?
-    } else if let Some(env) = env.filter(|s| !s.is_empty()) {
-        path_selection(cwd.join(env))?
+    } else if let Some(env) = env {
+        path_selection(env)?
     } else if let Some(entry) = catalog.as_ref().and_then(|c| c.containing(cwd)) {
         SelectedBundle {
             id: Some(entry.id.clone()),

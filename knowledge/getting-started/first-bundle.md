@@ -4,6 +4,9 @@ audience: user
 uses:
 - /commands/init
 - /commands/add
+- /commands/browse
+- /commands/list
+- /commands/search
 - /commands/show
 - /commands/validate
 explains:

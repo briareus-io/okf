@@ -5,6 +5,7 @@
 - [catalog](../../../references/commands/catalog.md)
 - [catalog sync](../../../references/commands/catalog-sync.md)
 - [catalog update](../../../references/commands/catalog-update.md)
+- [version](../../../references/commands/version.md)
 
 ## query
 

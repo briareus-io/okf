@@ -22,12 +22,19 @@ Format one concept or every Markdown document in the selected bundle without cha
 frontmatter values, verification events, or generation metadata. YAML formatting is enabled by
 default; Markdown prose wrapping is opt-in and only runs through this command.
 
+Preview the diff for one real concept in this manual.
+
 ```sh
-okf format --bundle knowledge --dry-run
-okf format notes/example --bundle knowledge
-okf format --bundle knowledge --check
-okf format --bundle knowledge
+okf format commands/read --bundle knowledge --dry-run
 ```
+
+To list every file in the bundle that needs formatting, run the check.
+
+```sh
+okf format --bundle knowledge --check
+```
+
+To publish the one-concept preview, repeat the first command without `--dry-run`. Check any YAML comments you need to preserve before publishing. The serializer drops comments when it rewrites frontmatter.
 
 The optional positional argument is a concept ID. Unlike most commands, the directory selector
 is `--bundle <path>`, not a trailing positional. `--bundle-id` selects a registered bundle instead.
@@ -110,13 +117,7 @@ that a nonempty transaction was committed.
 |----------|------|----------|-------------|
 | `<concept>` | positional | no | One concept ID; omit to format the entire bundle |
 | `--bundle <value>` | path | no | Bundle directory (otherwise use the current context) |
-| `--check` | bool | no | Report drift without writing; exit 1 when formatting is needed (default: `false`) |
-| `--dry-run` | bool | no | Preview the complete diff without writing (default: `false`) |
+| `--check` | flag | no | Report drift without writing; exit 1 when formatting is needed |
+| `--dry-run` | flag | no | Preview the complete diff without writing |
 
-Global `--json` requests NDJSON. `--bundle <path>` selects a directory; the optional positional is a concept ID, not a bundle path. `--bundle-id` selects a catalog identity. Without either selector, normal bundle-context resolution applies.
-
-Output stream: `format-file,format-summary`.
-
-Supported global options: `--bundle-id`, `--catalog`, `--context`, `--guidance`, `--json`, `--selection`.
-
-Presentation-only formatting preserves verification and generation metadata. `--check` does not publish and exits 1 for formatting drift; `--dry-run` previews the diff. Omit the concept ID for the whole selected bundle. YAML uses `settings.formatting.yaml` (readable by default, target width 100; legacy retains the previous serializer). Markdown wrapping is disabled by default and runs only here when `settings.formatting.markdown.wrap_prose` is true. A width of 0 disables wrapping. Unsupported Markdown structures remain unchanged. YAML comments and scalar styles may normalize; file fingerprints may change. Formatting is not conformance repair, fingerprint refresh, or claim verification.
+[Global options and command support](../reference/cli-contracts.md#options-for-format)

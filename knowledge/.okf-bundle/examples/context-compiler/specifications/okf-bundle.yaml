@@ -1,0 +1,28 @@
+manifest_version: 1
+guidance:
+  instructions: |-
+    This is synthetic fixture data. Review actors and timestamps are fictional test inputs, not
+    records of real review.
+
+    Specifications describe intended changes, designs explain arrangements, and constraints define
+    acceptance conditions. These are separate from implementation state and verification evidence.
+  rules:
+  - id: interpret-specification-evidence
+    description: Read specifications, designs, and constraints with their source and
+      review scope intact.
+    operations:
+    - query
+    - show
+    - links
+    - backlinks
+    tier: mandatory
+    instructions: |-
+      Retain the specification and its governing constraints when following design links. Treat
+      generated timestamps, verification events, lifecycle status, and expiry as distinct evidence. A
+      relationship declaring that a specification addresses a constraint is not proof of compliance.
+      Report missing or incompatible targets explicitly.
+settings:
+  formatting:
+    yaml:
+      style: readable
+      line_width: 100

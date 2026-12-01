@@ -144,6 +144,23 @@ unchanged expiry, and verification consequences when relevant to this update.
 
 ## Scoped reconciliation
 
+Before changing a heading or the interpretation of a selected passage, inspect both concept
+referrers and saved-query section consumers in the affected scope. Include ordinary links,
+sources, declared reference occurrences, explicit query section selectors, and selectors
+supplied through reference occurrences. Use
+`okf affected <bundle> --changed <concept-id> --heading-consumers --json`. Append a supported
+fragment to limit the changed section. Supply `--consumer-start <concept>` for known starts
+of concept-start saved queries. The default uses changed concepts and observed reference
+consumers as candidate starts. Inspect the relevant definitions and evaluate queries
+separately when they require inputs or an expected baseline. Report uncovered starts and
+unavailable scope as unchecked.
+
+After the change, reevaluate affected queries with their original inputs, source policy, and
+recorded scope. Compare source and interpretation dependencies as well as acquired text.
+Manifest, ontology, verification metadata, or incoming inventory changes can matter even
+when the text matches. Preserve source roles, locators, and prior accepted evidence. Query
+reevaluation does not refresh a fingerprint or append verification.
+
 Use explicit examination scope for cross-bundle affected analysis. Record which consumers remain
 outside scope; a clean result is not a global backlink inventory. Check both ordinary source
 resources and optional `bundle_ref` metadata, retaining known mismatches rather than redirecting

@@ -10,16 +10,10 @@ sources:
 ---
 # okf learn disable
 
-Stop counting and retain managed feedback. See the [feedback guide](../guides/capture-local-feedback.md).
+Stop counting recognized CLI outcomes. Existing counts and drafts stay in the current feedback store. See the [feedback guide](../guides/capture-local-feedback.md#optionally-count-recurring-cli-outcomes).
 
 ## Arguments
 
 _No arguments._
 
-Global `--json` requests NDJSON.
-
-Output stream: `feedback`.
-
-Supported global options: `--json`.
-
-Disabling collection preserves existing aggregates and drafts.
+[Global options and command support](../reference/cli-contracts.md#options-for-learn-disable)

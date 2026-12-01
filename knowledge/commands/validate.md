@@ -22,11 +22,13 @@ reserved-filename structure). Stays permissive about everything else. Exit 1 if 
 
 | Argument | Type | Required | Description |
 |----------|------|----------|-------------|
-| `<bundle>` | positional | no | — |
-| `--profile <value>` | string | no | Core preserves OKF v0.2 file boundaries; bundle excludes the support namespace (default: `core`) |
+| `<bundle>` | positional | no | Path to the bundle directory. Omit to use the selected bundle |
+| `--profile <value>` | string | no | Core preserves OKF v0.2 file boundaries; bundle excludes the support namespace. Choices: `core`, `bundle` (default: `core`) |
 
-Global `--json` requests NDJSON. The optional trailing `bundle` positional is a path; `--bundle-id` selects a catalog identity. Selection uses explicit path or ID, `$OKF_BUNDLE` (path), registered containing bundle, configured default, sole catalog entry, then uncataloged cwd. Selection and examination scope are separate.
+[Global options and command support](../reference/cli-contracts.md#options-for-validate)
 
-Output stream: `violation,validation-profile`.
+## Example
 
-Supported global options: `--bundle-id`, `--catalog`, `--context`, `--guidance`, `--json`, `--selection`.
+```sh
+okf validate knowledge --profile bundle
+```

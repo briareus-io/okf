@@ -799,6 +799,189 @@ fn instruction_file_context_change() {
     );
 }
 
+fn compiled_handoff_keeps_guidance_and_acquired_text_independent() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../knowledge/.okf-bundle/examples/context-compiler");
+    fs::copy(
+        fixture.join("okf-catalog.yaml"),
+        root.join("okf-catalog.yaml"),
+    )
+    .unwrap();
+    for bundle in ["tasks", "specifications", "procedures", "policies"] {
+        fs::create_dir(root.join(bundle)).unwrap();
+        for file in fs::read_dir(fixture.join(bundle)).unwrap() {
+            let file = file.unwrap();
+            if file.file_type().unwrap().is_file() {
+                fs::copy(file.path(), root.join(bundle).join(file.file_name())).unwrap();
+            }
+        }
+    }
+    let scope = [
+        "--catalog",
+        "okf-catalog.yaml",
+        "--bundle-id",
+        "garden.tasks",
+        "--scope-bundle",
+        "garden.specifications",
+        "--scope-bundle",
+        "garden.procedures",
+        "--scope-bundle",
+        "garden.policies",
+    ];
+    let context_command = [
+        "bundle",
+        "context",
+        "--operation",
+        "read",
+        "--operation",
+        "show",
+        "--token",
+        "--json",
+    ];
+    let context = run(root, &[scope.as_slice(), &context_command].concat());
+    assert_eq!(record(&context, "context-scope")["complete"], true);
+    for (bundle, id) in [
+        ("garden.tasks", "interpret-task-context"),
+        ("garden.specifications", "interpret-specification-evidence"),
+        ("garden.procedures", "read-governing-procedure-sections"),
+        ("garden.policies", "interpret-policy-applicability"),
+    ] {
+        assert!(context.iter().any(|row| {
+            row["bundle"] == bundle
+                && row["id"] == id
+                && row["instruction_role"] == "task-guidance"
+                && row["instructions"].is_string()
+        }));
+    }
+
+    fs::write(
+        root.join("reads.yaml"),
+        r#"request_version: 1
+reads:
+  - {key: qualification, bundle: garden.procedures, id: /operations, section: [Operations, Applicability]}
+  - {key: recovery, bundle: garden.procedures, id: /operations, section: [Operations, Recovery]}
+  - {key: review, bundle: garden.procedures, id: /operations, section: [Operations, Recovery]}
+  - {key: optional, bundle: garden.policies, id: /safe-recovery, body: true, required: false}
+"#,
+    )
+    .unwrap();
+    let acquire = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_okf"))
+            .current_dir(root)
+            .env_remove("OKF_BUNDLE")
+            .env_remove("OKF_CATALOG_OVERRIDES")
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let mut read = [
+        scope.as_slice(),
+        &[
+            "read",
+            "--from",
+            "@reads.yaml",
+            "--guidance",
+            "off",
+            "--json",
+        ],
+    ]
+    .concat();
+    let mut receipts = Vec::new();
+    for row in context.iter().filter(|row| row["kind"] == "context-token") {
+        let file = format!("{}.receipt", row["bundle"].as_str().unwrap());
+        fs::write(root.join(&file), row["token"].as_str().unwrap()).unwrap();
+        receipts.push(format!("@{file}"));
+    }
+    assert_eq!(receipts.len(), 4);
+    for receipt in &receipts {
+        read.extend(["--context", receipt]);
+    }
+    let acquired = acquire(&read);
+    assert!(
+        acquired.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&acquired.stdout),
+        String::from_utf8_lossy(&acquired.stderr)
+    );
+    let rows: Vec<Value> = std::str::from_utf8(&acquired.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(rows.first().unwrap()["kind"], "operation-start");
+    assert_eq!(rows.last().unwrap()["kind"], "operation-complete");
+    assert!(!rows.iter().any(|row| row["kind"] == "guidance"));
+    let result = &record(&rows, "query-result")["result"];
+    let requests = result["request_outcomes"].as_array().unwrap();
+    assert_eq!(requests.len(), 4);
+    assert_eq!(requests[1]["passage_id"], requests[2]["passage_id"]);
+    assert!(requests[1]["passage_id"].is_string());
+    fs::write(root.join("result.ndjson"), acquired.stdout).unwrap();
+
+    let manifest = root.join("procedures/okf-bundle.yaml");
+    let original = fs::read_to_string(&manifest).unwrap();
+    let added_rule = "Read both passages together before deciding.";
+    let changed = original.replace(
+        "Read Operations/Applicability alongside Operations/Recovery;",
+        &format!("{added_rule} Read Operations/Applicability alongside Operations/Recovery;"),
+    );
+    fs::write(&manifest, &changed).unwrap();
+    assert!(!acquire(&read).status.success(), "stale receipt accepted");
+    let current = run(root, &[scope.as_slice(), &context_command].concat());
+    assert!(current.iter().any(|row| {
+        row["bundle"] == "garden.procedures"
+            && row["instructions"]
+                .as_str()
+                .is_some_and(|text| text.contains(added_rule))
+    }));
+    let rendered = acquire(&["render", "--from", "@result.ndjson", "--format", "agent"]);
+    assert!(
+        rendered.status.success(),
+        "{}",
+        String::from_utf8_lossy(&rendered.stderr)
+    );
+    let text = std::str::from_utf8(&rendered.stdout).unwrap();
+    assert!(!text.contains(added_rule));
+    assert!(text.contains(
+        "All steps below require the upstream valve to be closed unless a section explicitly permits flow."
+    ));
+    assert!(text.contains(
+        "If the meter has never been disconnected, recording the result is sufficient; do not remove it."
+    ));
+
+    let (before_rule, rule) = changed.rsplit_once("    instructions: |-\n").unwrap();
+    let (_, settings) = rule.split_once("\nsettings:\n").unwrap();
+    fs::write(
+        &manifest,
+        format!("{before_rule}    instructions_file: missing-guidance.md\nsettings:\n{settings}"),
+    )
+    .unwrap();
+    let blocked_context = acquire(&[scope.as_slice(), &context_command].concat());
+    assert!(!blocked_context.status.success());
+    assert!(String::from_utf8_lossy(&blocked_context.stderr).contains("missing-guidance.md"));
+    fs::write(&manifest, changed).unwrap();
+
+    fs::rename(root.join("policies"), root.join("unavailable-policies")).unwrap();
+    let partial = run(
+        root,
+        &[
+            scope.as_slice(),
+            &["read", "--from", "@reads.yaml", "--json"],
+        ]
+        .concat(),
+    );
+    let requests = record(&partial, "query-result")["result"]["request_outcomes"]
+        .as_array()
+        .unwrap();
+    assert_eq!(requests[0]["status"], "acquired");
+    assert_eq!(requests[1]["status"], "acquired");
+    assert_eq!(requests[3]["key"], "optional");
+    assert_eq!(requests[3]["status"], "unknown");
+    assert_eq!(requests[3]["required"], false);
+}
+
 fn support_profile_boundary() {
     let root = tempfile::tempdir().unwrap();
     fs::create_dir(root.path().join(".okf-bundle")).unwrap();
@@ -995,13 +1178,16 @@ fn skill_behavior_scenarios() {
             "resumable-structured-migration" => resumable_structured_migration(&doc),
             "manifest-pre-action-guidance" => manifest_pre_action_guidance(),
             "instruction-file-context-change" => instruction_file_context_change(),
+            "compiled-context-handoff" => {
+                compiled_handoff_keeps_guidance_and_acquired_text_independent();
+            }
             "remote-review-does-not-accept" => remote_review_does_not_accept(),
             "support-profile-boundary" => support_profile_boundary(),
             _ => panic!("scenario {id} has no executable workflow"),
         }
         println!("skill workflow passed: {id}");
     }
-    assert_eq!(seen.len(), 11);
+    assert_eq!(seen.len(), 12);
 }
 
 #[test]

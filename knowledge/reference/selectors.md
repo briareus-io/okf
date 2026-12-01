@@ -19,10 +19,19 @@ okf search knowledge --type Guide --project '$id' --project 'uses[]' --json
 okf search knowledge --type Guide --expand uses --target-field title --json
 ```
 
-Filters combine with AND; `in` supplies alternatives within one condition. Operands are typed
-JSON values. Missing/null fields do not satisfy negative membership. Separate nested conditions
-can match different list records: inspect the projected whole record before asserting correlation.
-Legacy `--field` filters retain literal-key semantics.
+Repeated `--facet-filter` options combine with AND. Within one filter, join clauses with
+uppercase ` OR ` to accept alternatives, for example `type="Guide" OR type="Reference"`.
+
+| Condition | Operand |
+| --- | --- |
+| `=`, `!=` | A JSON string, number, or boolean. |
+| `in`, `not in` | A nonempty JSON array of those scalar values. |
+| `exists`, `absent`, `is null`, `is not null` | A suffix on the selector, as in `owner absent`. |
+
+Missing or null fields do not satisfy negative membership. Separate nested conditions can
+match different list records. Inspect the projected records or use a v2 query's
+[record predicate](versioned-queries.md#branches-and-predicates) when the conditions must hold
+on the same record. The `--field` option matches a literal frontmatter key.
 
 Expansion follows declared outbound references one hop and has separate edge, target and byte
 limits. Inspect its summary independently of the primary query. Views and human columns change

@@ -23,48 +23,9 @@ description: Use the manual itself to explore metadata, relationships, artifacts
 ---
 # Tour this live knowledge bundle
 
-Run from this checkout's root. These commands query the actual manual; destructive and remote
-scenarios use the separate disposable fixtures described below.
-
-## Inspect the bundle's own configuration
-
-```sh
-okf catalog --json
-```
-
-The catalog identifies this manual as `okf.docs`. Inspect its effective configuration:
-
-```sh
-okf bundle context knowledge --json
-```
-
-The context includes lint policy, views, presets, and available workflows. To read the instructions for checking this manual, select its workflow:
-
-```sh
-okf bundle context knowledge --workflow check-documentation --json
-```
-
-The response includes the selected workflow’s instructions and supporting-file origin. Its instruction file lives in the support directory, which ordinary concept
-queries exclude. Inspect it deliberately:
-
-```sh
-okf bundle resource show .okf-bundle/workflows/check-documentation.md knowledge
-```
-
-## Find commands that can write
-
-```sh
-okf search knowledge --type Command --facet-filter 'mutates=true' --full-scan --view commands
-```
-
-Expect entries including `edit` and `refresh`. `mutates` denotes write capability, not that every
-invocation writes; command arguments describe conditions such as dry-run and index output.
-The named view comes from `knowledge/okf-bundle.yaml` and shows compact human columns.
-The catalog registers the same directory as `okf.docs`, so the preset form is equivalent:
-
-```sh
-okf list --bundle-id okf.docs --preset writing-commands --view commands --full-scan
-```
+Suppose the implementation of `refresh` changes. Which workflow teaches people to use it, and which
+documentation should someone review? Run these read-only commands from the repository root. The
+manual itself supplies the evidence.
 
 ## Find workflows that use refresh
 
@@ -92,6 +53,16 @@ To select only guides with an authored `uses` relationship, rather than every or
 okf backlinks commands/refresh knowledge --preset guides-using-command
 ```
 
+## Trace source impact
+
+```sh
+okf affected knowledge --changed crates/okf-core/src/mutate/refresh.rs --changed-base repo
+```
+
+Expect `commands/refresh` among affected documentation. This demonstrates source lineage;
+it does not decide whether the prose needs changing. Follow the
+[maintenance guide](maintain-source-backed-knowledge.md) to make that judgment.
+
 ## Expand related command metadata
 
 ```sh
@@ -100,6 +71,21 @@ okf search knowledge --type Guide --text "Maintain source-backed knowledge" --in
 
 Expect the guide plus related command metadata and expansion-completeness evidence. The read is
 bounded; a small primary result does not guarantee all expansions were delivered.
+
+## Find commands that can write
+
+```sh
+okf search knowledge --type Command --facet-filter 'mutates=true' --full-scan --view commands
+```
+
+Expect entries including `edit` and `refresh`. `mutates` denotes write capability, not that every
+invocation writes; command arguments describe conditions such as dry-run and index output.
+The named view comes from `knowledge/okf-bundle.yaml` and shows compact human columns.
+The catalog registers the same directory as `okf.docs`, so the preset form is equivalent:
+
+```sh
+okf list --bundle-id okf.docs --preset writing-commands --view commands --full-scan
+```
 
 ## Inspect a real artifact
 
@@ -111,15 +97,30 @@ This reads the file; it does not execute the changeset. Follow the
 [reorganization guide](reorganize-a-bundle.md) to exercise it on a disposable fixture.
 The [modeling guide](model-your-knowledge.md) uses the two authoring artifacts.
 
-## Trace source impact
+## Inspect the bundle's own configuration
 
 ```sh
-okf affected knowledge --changed crates/okf-core/src/mutate/refresh.rs --changed-base repo
+okf catalog --json
 ```
 
-Expect `commands/refresh` among affected documentation. This demonstrates source lineage;
-it does not decide whether the prose needs changing. Follow the
-[maintenance guide](maintain-source-backed-knowledge.md) to make that judgment.
+The catalog identifies this manual as `okf.docs`. Inspect its effective configuration:
+
+```sh
+okf bundle context knowledge --json
+```
+
+The context includes lint policy, views, presets, and available workflows. To read the instructions for checking this manual, select its workflow:
+
+```sh
+okf bundle context knowledge --workflow check-documentation --json
+```
+
+The response includes the selected workflow’s instructions and supporting-file origin. Its instruction file lives in the support directory, which ordinary concept
+queries exclude. Inspect it deliberately:
+
+```sh
+okf bundle resource show .okf-bundle/workflows/check-documentation.md knowledge
+```
 
 ## Check the showcase
 

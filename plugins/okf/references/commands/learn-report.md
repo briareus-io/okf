@@ -8,12 +8,12 @@ okf learn report --json
 
 _No arguments._
 
-Output stream: `feedback`.
+## JSON output
+
+[feedback](../records/feedback.md)
 
 NDJSON starts with [operation-start](../records/operation-start.md) and ends with [operation-complete](../records/operation-complete.md). Check the trailer and process exit.
 
-Record shapes: [feedback](../records/feedback.md).
-
-[Global options](../globals.md) supported here: `--json`.
+[Global options and command support](../globals.md#options-for-learn-report)
 
 Each row counts affected invocations within a command family and CLI version. Contention can cause a missed sample.

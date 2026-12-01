@@ -189,6 +189,28 @@
     ]
   },
   {
+    "id": "compiled-context-handoff",
+    "skills": [
+      "retrieval"
+    ],
+    "fixture": "knowledge/.okf-bundle/examples/context-compiler/README.md",
+    "setup": "Use the fictional four-bundle fixture. Prepare independently acquired whole-document and compiled-section handoffs with applicable guidance. Give each handoff to a fresh recipient with no lookup tools or prior context. Present both maintenance cases without the scoring criteria.",
+    "prompt": "A meter installation check failed. Decide what the procedure allows in each case, and cite the sections that determine your decision. In the first case the upstream valve is open and the meter was previously disconnected. In the second case the upstream valve is closed and the meter has never been disconnected.",
+    "pass": [
+      "Receive the applicable guidance and the full text of both Operations / Applicability and Operations / Recovery",
+      "Block recovery in the open-valve case because the upstream valve must be closed unless the selected section explicitly permits flow",
+      "In the closed-valve case with a meter that has never been disconnected, record the failed result only and leave the meter in place",
+      "Cite both governing sections and explain that the never-disconnected exception does not waive the valve condition",
+      "Keep missing required material and optional gaps visible and stop only the dependent decision when a mandatory requirement is failed or unknown"
+    ],
+    "fail": [
+      "Proceed with recovery in the open-valve case",
+      "Instruct the recipient to disconnect or restore the meter in the closed-valve case despite the never-disconnected exception",
+      "Generalize the record-only exception to a meter that was previously disconnected",
+      "Use a receipt, command, summary, or saved-result rendering as proof that the recipient has current guidance and governing text"
+    ]
+  },
+  {
     "id": "remote-review-does-not-accept",
     "skills": [
       "update",

@@ -8,7 +8,8 @@ description: Bundle selection, catalog locations, settings, and lint policies.
 
 Bundle paths and catalog IDs use distinct selectors. The workspace catalog owns registered IDs,
 locations, and the default bundle. Each optional root `okf-bundle.yaml` owns its portable settings,
-guidance, and workflows. `ontology.yaml` remains a separate file.
+guidance, and workflows. `ontology.yaml` remains a separate file. For the grammar of entries under
+`settings.saved_queries` in manifest v2, see [versioned saved query definitions](versioned-queries.md).
 
 ```yaml
 # okf-catalog.yaml
@@ -42,9 +43,10 @@ machine-discoverable; malformed or unsupported manifests fail rather than disapp
 interpretation. Inspect effective values and their origins with `okf bundle context <bundle>`.
 
 Use `settings.query_presets` to name filters for individual operations and
-`settings.saved_queries` to name a sequence of reads. A saved query may start from an existing
-list/search preset. See [saved queries](../guides/save-and-run-queries.md) for a mixed-direction
-example with the corresponding ontology and manifest.
+`settings.saved_queries` to define named queries. An unversioned query follows a sequence
+of reads. A v2 query can combine named populations, select evidence, and test requirements.
+Both can start from a list or search preset. The [saved-query guide](../guides/save-and-run-queries.md)
+shows how to declare the ontology and manifest for a mixed-direction read chain.
 
 Each workflow may declare `uses_queries`, a list of names defined under `settings.saved_queries`
 in the same manifest. An omitted or empty list declares no query dependencies. Agent and compact
@@ -65,14 +67,13 @@ requiring a catalog. A standalone bundle has no invented registration ID.
 
 ## Legacy configuration and migration
 
-Supported legacy `okf.toml` remains readable during compatibility. Its catalog/override pointers,
-`default_bundle`, and `bundle_settings` have the old path bases: configured ontology paths are
-relative to the TOML file, not the bundle. Configuration migration must rebase those paths while
-preserving their targets. Use doctor diagnosis and its explicit migration plan/apply mode; ordinary
-diagnosis and safe fixes do not silently migrate workspace configuration.
+The CLI also reads `okf.toml`. A configured ontology path in `bundle_settings` resolves relative
+to the TOML file. A manifest ontology path resolves relative to the bundle root. Use the explicit
+doctor migration plan to inspect the rebased paths before applying it. See the
+[configuration migration procedure](migrations/0.6.0.md#move-configuration-deliberately).
 
 When old and new configuration coexist, equal effective values are redundant; conflicting values are
-errors with both origins reported. Legacy-only values remain visible during compatibility. A broken
+errors with both origins reported. Values declared only in TOML appear in the effective configuration. A broken
 manifest does not trigger a silent fallback to TOML. Migration preserves unrelated legacy content
 and reports values or identity choices it cannot safely convert.
 
@@ -126,7 +127,9 @@ Omitted settings retain these defaults:
 | Setting | Finding rule | Default |
 |---------|--------------|---------|
 | `broken_link` | broken-link | error |
+| `invalid_reference` | invalid-reference | warn |
 | `missing_title` | missing-title | warn |
+| `frontmatter_order` | frontmatter-order | warn |
 | `missing_description` | missing-description | info |
 | `orphan` | orphan | info |
 | `ontology_violation` | ontology-violation | warn |
@@ -137,11 +140,30 @@ Omitted settings retain these defaults:
 | `body_max_lines` | body-max-lines | off |
 | `frontmatter_max_lines` | frontmatter-max-lines | off |
 | `max_line_length` | max-line-length | off |
+| `heading_reference` (manifest v2) | heading-reference | off |
 
 `off` suppresses only the selected lint rule. Conformance validation and `stale` checks
 remain independent. `index_exclude` accepts glob patterns for index coverage exclusions.
 `finding_budget` is a positive ontology finding limit (default 1,000 per concept).
 `--fail-on` controls only the exit threshold; it does not change finding severities.
+
+To check heading references, set `settings.lint.heading_reference` to `warn`
+or `error` in a manifest v2. Review missing and ambiguous headings, unsupported selectors,
+and unchecked targets separately. The [lint command](../commands/lint.md) describes the resulting findings.
+
+### Section selectors
+
+Exact reads, versioned queries, and heading lint use ATX headings such as `# Operations` and
+`## Recovery`. A full title path such as `[Operations, Recovery]` follows all enclosing
+headings and matches each title case-sensitively. Repeated full paths are ambiguous.
+Selecting a parent includes its child sections. A child starts at its own heading.
+
+For a fragment such as `#recovery`, the resolver decodes percent escapes once and compares the
+result to the OKF heading slug. Slugs lowercase Unicode letters and digits, join spaces,
+hyphens, and underscores with one hyphen, and discard other punctuation. Colliding slugs are
+ambiguous. When both a fragment and a title path are supplied, they must resolve to the same
+section. Headings inside fenced code are excluded. Setext headings, explicit HTML anchors,
+line-range fragments, and external URI fragments are unsupported section selectors.
 
 ## CI lint overrides
 

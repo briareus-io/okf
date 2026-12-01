@@ -17,9 +17,8 @@ lose the point, ask for a safe abstraction. Use the [template](assets/template.m
 examples and the [command index](references/cli.md).
 
 For CLI work consult the [shared protocol](../../references/bundle-context.md) for compatibility.
-Feedback uses per-user state and needs no bundle context. Check availability of the
-[draft command](../../references/commands/learn-draft.md) with its help. With an older CLI,
-prepare the synthetic template in conversation. Never enable collection on behalf of the user.
+Feedback uses per-user state and needs no bundle context. Use the [draft command](../../references/commands/learn-draft.md) after the compatibility check passes.
+If the check fails, prepare the synthetic template in conversation. Never enable collection on behalf of the user.
 Read a local report only when requested. Use a fixed pattern ID when relevant and keep all actual
 counts out of drafts. Use `okf learn draft feature-request` for a successful but cumbersome
 workflow. Edit only the created draft, using the sanitized account.

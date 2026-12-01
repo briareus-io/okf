@@ -2,7 +2,7 @@
 //!
 //! `schema` is **derived** from the clap command tree (never hand-maintained): it walks the
 //! parsed [`crate::cli::Cli`] `Command`, and for each leaf command emits one NDJSON line whose
-//! args come straight from clap introspection. A small static table supplies each command's
+//! args come straight from clap introspection. Core operation metadata supplies each command's
 //! `group`, `mutates` flag and output `stream` (things clap does not model).
 use crate::output;
 use clap::{ArgAction, Command as ClapCommand};
@@ -11,6 +11,18 @@ use serde_json::{Value, json};
 
 /// OKF spec version(s) this CLI targets.
 const OKF_SPEC: &[&str] = &["0.2"];
+
+fn compiler_capabilities() -> Value {
+    json!({
+        "request_kinds": ["exact", "named"],
+        "core_request_kinds": ["exact", "named", "inline"],
+        "exact_request_versions": [1],
+        "saved_query_versions": [1, 2],
+        "query_result_versions": [1],
+        "baseline_comparison": true,
+        "saved_result_rendering": true,
+    })
+}
 
 /// `okf version`.
 pub fn run_version(json: bool) -> Result<i32> {
@@ -21,7 +33,10 @@ pub fn run_version(json: bool) -> Result<i32> {
             "tool": "okf",
             "tool_version": ver,
             "okf_spec": OKF_SPEC,
-            "manifest_versions": [1], "catalog_versions": [1,2], "lock_versions": [1],
+            "manifest_versions": okf_core::bundle::manifest::SUPPORTED_VERSIONS,
+            "catalog_versions": [1,2], "lock_versions": [1],
+            "operation_stream_versions": [1, 2],
+            "context_compiler": compiler_capabilities(),
         }))?;
     } else {
         output::print_text_line(format_args!("okf {ver} (OKF spec {})", OKF_SPEC.join(", ")))?;
@@ -39,8 +54,11 @@ pub fn run_schema(_json: bool) -> Result<i32> {
         "tool_version": env!("CARGO_PKG_VERSION"),
         "okf_spec": OKF_SPEC,
         "ndjson_schema": "3",
-        "manifest_versions": [1], "catalog_versions": [1,2], "lock_versions": [1],
-        "operation_stream": {"schema_version":1,"stream_version":1,"start":{"kind":"operation-start","cardinality":1,"position":"first"},"complete":{"kind":"operation-complete","cardinality":1,"position":"last"},"applies_to":"all commands except schema, version, and parse errors","extension_policy":"optional payload fields and records may be added within a stream version; required records, ordering, and closed enums require a new version"},
+        "manifest_versions": okf_core::bundle::manifest::SUPPORTED_VERSIONS,
+        "catalog_versions": [1,2], "lock_versions": [1],
+        "operation_stream_versions": [1, 2],
+        "context_compiler": compiler_capabilities(),
+        "operation_stream": {"schema_version":1,"stream_version":1,"stream_versions":[1,2],"start":{"kind":"operation-start","cardinality":1,"position":"first"},"complete":{"kind":"operation-complete","cardinality":1,"position":"last"},"applies_to":"all commands except schema, version, and parse errors","extension_policy":"optional payload fields and records may be added within a stream version; required records, ordering, and closed enums require a new version"},
         "global_args": cli.get_arguments()
             .filter(|arg| arg.is_global_set() && arg.get_id() != "help" && arg.get_id() != "version")
             .map(|arg| arg_record("", arg)).collect::<Vec<_>>(),
@@ -85,8 +103,10 @@ fn output_record_contracts() -> Value {
         "section":{"id":"string","path":"array<string>","start":"integer","end":"integer","text":"string"},
         "saved-query-summary":{"name":"string","strategy":"outgoing|scope","stages":"array","examination":"object","unresolved":"integer","observed_matches":"integer","matching_complete":"boolean","delivery_complete":"boolean","section_errors":"integer"},
         "line-range":{"id":"string","trust_tier":"string","start":"integer","end":"integer","lines":"array<{line:integer,text:string}>"},
-        "operation-start": {"schema_version":1,"command":"string","stream_version":1},
-        "operation-complete": {"schema_version":1,"outcome":"ok|partial|failed","exit_code":"integer","publication":"not-applicable|not-published|committed|recovery-required","commit_reached":"boolean|null (when recovery-required)","completeness":"{examination,matching,delivery,expansion,content: complete|partial|not-applicable; consistency: working-tree|immutable-revision|guarded-baseline}","reasons":"array<diagnostic-code>"},
+        "operation-start": {"schema_version":1,"command":"string","stream_version":"1|2"},
+        "query-result": {"schema_version":1,"result":"authoritative okf-query-result artifact v1; query contract 2"},
+        "query-render": {"schema_version":1,"format":"agent|md","profile":"full","media_type":"string","content":"string","source_result_sha256":"SHA-256 digest string","representation":"full","delivery":"complete|partial","full_text_delivered":"boolean","source_outcome":"original result outcome"},
+        "operation-complete": {"schema_version":1,"outcome":"ok|partial|failed","exit_code":"integer","publication":"not-applicable|not-published|committed|recovery-required","commit_reached":"boolean|null (when recovery-required)","completeness":"{examination,matching,delivery,expansion,content: complete|partial|not-applicable; consistency: working-tree|immutable-revision|guarded-baseline}","reasons":"array<diagnostic-code>","retryable":"true (optional; terminating lock-busy, exit 3)"},
         "guidance": {"id":"string","content":"full|summary|shared","instructions_ref":"{kind,id} of an earlier full record in this bundle (shared only)","instructions":"string (full only)","instruction_role":"task-guidance|inspected","context_digest":"string","origin":"object","tier":"mandatory|reference (rules)","selection_reason":"string (explicit context)","omission_reason":"string (summary)","expand_argv":"array<string> (summary in explicit context)"},
         "context-scope": {"requested":"array<string>","examined":"array<object>","unavailable":"array<string>","complete":"boolean"},
         "guidance-scope": {"requested":"array<string>","unavailable":"array<string>","complete":"boolean"},
@@ -154,6 +174,27 @@ fn output_record_contracts() -> Value {
         "bundle-registration": {"id": "string", "configured_root": "path", "root": "path", "overridden": "boolean", "available": "boolean"},
         "bundle-backlink": {"bundle": "string", "id": "string", "version": "string"},
         "bundle-affected": {"bundle": "string", "id": "string", "version": "string"},
+        "heading-reference-examination": {
+            "bundle": "string", "examined": "integer", "resolved": "integer",
+            "invalid": "integer", "missing_target": "integer", "unchecked": "integer", "complete": "boolean"
+        },
+        "heading-reference-unchecked": {
+            "rule": "heading-reference", "bundle": "string", "concept": "string", "field_path": "string",
+            "occurrence": "integer", "reference": "string", "target": "qualified_identity|null",
+            "selector": "{fragment:string|null,section:any}", "status": "string", "message": "string"
+        },
+        "affected-heading-reference": {
+            "changed": "string", "source": "qualified_identity", "target": "qualified_identity",
+            "reference": "string", "field_path": "string", "reference_rule": "string|null", "relationship_rule": "string|null",
+            "occurrence": "integer", "selector": "{fragment:string|null,section:any}", "status": "string", "basis": "string", "evidence": "string"
+        },
+        "affected-saved-query": {
+            "bundle": "string", "query": "string", "start": "qualified_identity|null", "selection": "string",
+            "changed": "string", "target": "qualified_identity", "basis": "string", "inclusion": "object",
+            "resolved_section": "object|null", "source_dependencies": "array<object>|null", "query_outcome": "object", "definition_sha256": "string",
+            "result_sha256": "string", "diagnostics": "array<object>"
+        },
+        "affected-heading-gap": {"code":"string", "evidence":"string", "details":"additional fields identify the affected scope, change, or query"},
         "bundle-node": {"bundle": "string", "id": "string", "version": "string"},
         "bundle-edge": {
             "source": "qualified_identity", "target": "qualified_identity|null",
@@ -169,7 +210,11 @@ fn output_record_contracts() -> Value {
 
 /// Build the `{"kind":"command",...}` record for one leaf command.
 fn command_record(full_name: &str, cmd: &ClapCommand) -> Value {
-    let (group, mutates, stream) = meta(full_name);
+    let okf_core::operation::Metadata {
+        group,
+        mutates,
+        stream,
+    } = okf_core::operation::metadata(full_name).expect("clap command has operation metadata");
     let summary = cmd
         .get_about()
         .map(std::string::ToString::to_string)
@@ -219,6 +264,21 @@ fn command_record(full_name: &str, cmd: &ClapCommand) -> Value {
             "stream": "docs,change",
             "stream_when": {"format=index": "change", "otherwise": "docs"},
         }),
+        "read" => {
+            json!({"stream":stream,"exact_request_version":1,"required_when_acquired":"query-result","exit_codes":compiler_exit_codes(),"stdin_limit":1})
+        }
+        "query" => json!({
+            "stream":stream,
+            "stream_when":{"query_version: 2": "query-result", "unversioned": "saved-query-summary and legacy records"},
+            "v2_only_options":["inputs","at","passage-bytes","explain","expect","format"],
+            "v2_conflicts_with":["type","tag","text","match","in","field","facet-filter","sort","limit","offset","project","body","outline","section"],
+            "v2_source_constraints":{"at":"source.mode: selected","expect_required":"source.baseline: match","scoped_revision_flags":["workspace-revision","bundle-revision"]},
+            "v2_stdin_limit":1,
+            "v2_exit_codes":compiler_exit_codes(),
+        }),
+        "render" => {
+            json!({"stream":stream,"required_on_success":"query-render","exit_codes":{"0":"artifact rendered","2":"invalid input","3":"I/O failure","4":"internal failure"}})
+        }
         _ => json!({"stream": stream}),
     };
 
@@ -236,13 +296,43 @@ fn command_record(full_name: &str, cmd: &ClapCommand) -> Value {
         "summary": summary,
         "args": args,
         "output": output,
-        "stream_contract": if matches!(full_name, "schema" | "version") { Value::Null } else { json!({"version":1,"mandatory":["operation-start","operation-complete"],"ordering":"start,payload*,complete","payload_families":stream.split(',').collect::<Vec<_>>(),"required_completion":true}) },
-        "effects": effects(full_name),
+        "stream_contract": stream_contract(full_name, stream),
+        "effects": effects(full_name, mutates),
     })
 }
 
-fn effects(name: &str) -> Value {
-    let (_, mutates, _) = meta(name);
+fn compiler_exit_codes() -> Value {
+    json!({
+        "0":"all mandatory requirements passed, or no mandatory requirements",
+        "1":"failed or unknown mandatory requirements, or cancelled",
+        "2":"invalid invocation, definition, or expected result",
+        "3":"global environment or I/O failure",
+        "4":"internal failure",
+    })
+}
+
+fn stream_contract(name: &str, stream: &str) -> Value {
+    let version = match name {
+        "schema" | "version" => return Value::Null,
+        "read" | "render" => 2,
+        _ => 1,
+    };
+    let mut result = json!({
+        "version":version,
+        "mandatory":["operation-start","operation-complete"],
+        "ordering":"start,payload*,complete",
+        "payload_families":stream.split(',').collect::<Vec<_>>(),
+        "required_completion":true,
+    });
+    if name == "query" {
+        result["versions"] = json!([1, 2]);
+        result["version_when"] =
+            json!({"query_version: 2":2,"unversioned":1,"contract-unresolved":1});
+    }
+    result
+}
+
+fn effects(name: &str, mutates: bool) -> Value {
     let authored = if mutates {
         match name {
             "lint" => json!({"when":{"fix":true}}),
@@ -258,7 +348,7 @@ fn effects(name: &str) -> Value {
     };
     let mutation_coordination = matches!(
         name,
-        "changeset plan" | "changeset digest" | "changeset apply" | "changeset recover"
+        "changeset plan" | "changeset apply" | "changeset recover"
     ) || mutates;
     // Working-tree reads may create the stable coordination inode before taking a
     // shared publication lock. They do not stage or publish authored content.
@@ -266,6 +356,7 @@ fn effects(name: &str) -> Value {
         name,
         "list"
             | "query"
+            | "read"
             | "search"
             | "show"
             | "browse"
@@ -280,6 +371,7 @@ fn effects(name: &str) -> Value {
             | "affected"
             | "diff"
             | "stats"
+            | "changeset digest"
             | "bundle context"
             | "bundle validate"
             | "bundle resource list"
@@ -294,13 +386,18 @@ fn effects(name: &str) -> Value {
     );
     json!({
         "authored_bundle_writes":authored,
+        "bundle_reads":match name {
+            "read" | "query" => json!(true),
+            "render" => json!(false),
+            _ => Value::Null,
+        },
         "local_feedback_writes":match name {
             "learn enable" | "learn disable" | "learn purge" | "learn draft" => json!(true),
             "lint" | "validate" | "mv" | "changeset apply" | "ontology apply" => json!({"when":"local consent and a qualifying result"}),
             _ => json!(false),
         },
         "coordination_metadata_writes":mutation_coordination || read_coordination,
-        "temporary_staging_writes":if name == "changeset digest" {json!(false)} else {json!(mutation_coordination)},
+        "temporary_staging_writes":mutation_coordination,
         "external_output_file_writes":match name {
             "learn export" => json!({"when":{"confirm":"present"}}),
             "lint" => json!({"when":{"write-baseline":"present"}}),
@@ -402,23 +499,27 @@ fn arg_record(command: &str, arg: &clap::Arg) -> Value {
         .iter()
         .map(|value| value.get_name().to_string())
         .collect();
-    let stdin = matches!((command, id), ("affected", "changed"))
-        || matches!(
-            id,
-            "set_yaml"
-                | "set_path"
-                | "field_yaml"
-                | "ref_yaml"
-                | "relationship_yaml"
-                | "patch"
-                | "add_source_json"
-                | "inline_computation"
-                | "set_body"
-                | "append_body"
-                | "set_section"
-                | "append_section"
-        )
-        || (command == "add" && id == "body")
+    let stdin = matches!(
+        (command, id),
+        ("affected", "changed")
+            | ("query", "inputs" | "expect")
+            | ("read", "from" | "expect")
+            | ("render", "from")
+    ) || matches!(
+        id,
+        "set_yaml"
+            | "set_path"
+            | "field_yaml"
+            | "ref_yaml"
+            | "relationship_yaml"
+            | "patch"
+            | "add_source_json"
+            | "inline_computation"
+            | "set_body"
+            | "append_body"
+            | "set_section"
+            | "append_section"
+    ) || (command == "add" && id == "body")
         || (id == "from"
             && (command.starts_with("ontology ") || command.starts_with("changeset ")));
     let requires: &[&str] = match (command, id) {
@@ -465,121 +566,4 @@ fn arg_record(command: &str, arg: &clap::Arg) -> Value {
         "value_delimiter": arg.get_value_delimiter().map(|c| c.to_string()),
         "arity": arg.get_num_args().map(|n| json!({"min":n.min_values(),"max":n.max_values()})),
     })
-}
-
-/// Static per-command metadata clap cannot model: (group, mutates, output stream).
-fn meta(name: &str) -> (&'static str, bool, &'static str) {
-    match name {
-        "schema" => ("meta", false, "schema,command"),
-        n if n.starts_with("learn ") => ("meta", false, "feedback"),
-        "version" => ("meta", false, "version"),
-        "catalog" => ("meta", false, "bundle-registration,effective-settings"),
-        "catalog sync" => ("meta", true, "catalog-sync"),
-        "catalog update" => (
-            "meta",
-            true,
-            "catalog-update-plan,catalog-update-applied,plan-file",
-        ),
-        "bundle select" => ("query", false, "bundle-selection"),
-        "bundle context" => (
-            "query",
-            false,
-            "context-scope,bundle-context,guidance,workflow,effective-query,context-stats,context-token,context-check",
-        ),
-        "bundle validate" => ("check", false, "manifest-validation"),
-        "bundle resource list" | "bundle resource show" => ("query", false, "bundle-resource"),
-
-        "list" | "search" => (
-            "query",
-            false,
-            "query-filters,concept,concept-identity,scope,projection,query-summary,facet,facet-excluded,relationship,related-concept,expansion-summary,warning",
-        ),
-        "query" => (
-            "query",
-            false,
-            "scope,concept-identity,concept,projection,body,outline,section,warning,saved-query-summary",
-        ),
-        "show" => (
-            "query",
-            false,
-            "concept,projection,body,outline,line-range,section",
-        ),
-        "browse" => ("query", false, "index"),
-        "backlinks" => (
-            "query",
-            false,
-            "concept,relationship,scope,bundle-backlink,bundle-edge,query-filters,relationship-query-summary",
-        ),
-        "links" => (
-            "query",
-            false,
-            "link,relationship,scope,bundle-edge,query-filters,relationship-query-summary",
-        ),
-        "graph" => (
-            "query",
-            false,
-            "graph,scope,bundle-node,bundle-edge,query-filters,relationship-query-summary",
-        ),
-        "resolve" => ("query", false, "resolved,scope,bundle-edge"),
-        "artifact list" => ("query", false, "artifact"),
-        "artifact resolve" => ("query", false, "artifact-resolution"),
-        "artifact show" => ("query", false, "artifact-content"),
-        "artifact put" => ("mutate", true, "artifact-write"),
-        "computation check" => ("check", false, "computation-contract"),
-        "ontology list" => ("query", false, "ontology_type"),
-        "ontology show" => ("query", false, "ontology_type"),
-        "ontology field-type list" | "ontology field-type show" => {
-            ("query", false, "ontology_field_type")
-        }
-        "changeset plan" => (
-            "query",
-            false,
-            "changeset-file,changeset-dangling-override,changeset-summary",
-        ),
-        "changeset digest" => ("query", false, "baseline"),
-        "changeset apply" => (
-            "mutate",
-            true,
-            "changeset-file,changeset-dangling-override,changeset-summary",
-        ),
-        "changeset recover" => ("mutate", true, "changeset-recovery"),
-
-        "scan" => ("check", false, "scan"),
-        "source-scan" => ("check", false, "source-file"),
-        "validate" => ("check", false, "violation,validation-profile"),
-        "lint" => (
-            "check",
-            true,
-            "finding,scope,fix,lint-baseline,lint-comparison,lint-comparison-summary",
-        ),
-        "stale" => ("check", false, "drift,diagnostic-summary"),
-        "affected" => ("check", false, "affected,scope,bundle-affected"),
-        "diff" => ("check", false, "diff"),
-        "stats" => ("check", false, "stats"),
-        "doctor" => (
-            "check",
-            true,
-            "doctor-finding,doctor-summary,doctor-normalization,migration-plan,migration-applied",
-        ),
-
-        "init" => ("mutate", true, "change"),
-        "add" => ("mutate", true, "change"),
-        "edit" => ("mutate", true, "change"),
-        "format" => ("mutate", true, "format-file,format-summary"),
-        "mv" => ("mutate", true, "change"),
-        "rm" => ("mutate", true, "change"),
-        "verify" => ("mutate", true, "change"),
-        "refresh" => ("mutate", true, "change"),
-        "ontology add" => ("mutate", true, "change"),
-        "ontology update" => ("mutate", true, "change"),
-        "ontology remove" => ("mutate", true, "change"),
-        "ontology apply"
-        | "ontology field-type add"
-        | "ontology field-type update"
-        | "ontology field-type remove" => ("mutate", true, "change"),
-
-        "docs" => ("render", true, "docs,change"),
-
-        _ => ("query", false, "concept"),
-    }
 }

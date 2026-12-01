@@ -10,7 +10,7 @@ The `Validate and release` workflow runs on pull requests, pushes to `main`, and
 dispatch. Pull requests validate metadata and test/build all four target platforms.
 Main pushes publish when the current workspace version has no published release.
 Ordinary pushes at an already-published version run validation but do not republish.
-Only dispatch on `main` can publish. The initial version is 0.3.2.
+Manual dispatch can publish only from `main`.
 
 ## Prepare locally
 
@@ -30,7 +30,8 @@ minor release available for callers that need time to migrate.
    instructions where applicable, and platform/feature caveats.
 5. Run `python3 scripts/release.py validate`, `python3 -m unittest discover -s scripts/tests -v`,
    `cargo fmt --all -- --check`, `cargo test --workspace --locked`,
-   `cargo test --workspace --locked --features okf-cli/url-sources`, and `cargo xtask skills`.
+   `cargo test --workspace --locked --features okf-cli/url-sources`, `cargo xtask skills`,
+   and `python3 scripts/check-docs.py`.
 6. Commit and push to `main`. Review the workflow result and the published release.
 
 `rust-toolchain.toml` pins the compiler. Builds use `--locked` and enable `url-sources`.
@@ -68,7 +69,6 @@ The signed binary is smoke-tested and packaged without further modification; che
 are computed from the final archives. Standalone executables and `.tar.gz` archives cannot
 have tickets stapled to them, so Gatekeeper may need internet access to check notarization.
 Test a browser-downloaded release on a clean Mac before promising Gatekeeper behavior.
-Previously published unsigned releases remain unchanged; signing requires a new version.
 Checksums detect damaged/mismatched downloads; they do not independently authenticate a
 compromised release account. Users must trust the repository and downloaded installer.
 

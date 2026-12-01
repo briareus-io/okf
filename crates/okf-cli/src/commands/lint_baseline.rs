@@ -129,8 +129,12 @@ fn capture(
     };
     let mut rows = BTreeMap::<(Identity, Severity), (u64, String)>::new();
     let mut collect = |row: &Value, detail: Option<&str>| {
+        if row["kind"] == "heading-reference-examination" {
+            return Ok(());
+        }
         let string = |k: &str| row[k].as_str().map(str::to_owned);
-        if row["code"] == "incomplete-check"
+        if row["kind"] == "heading-reference-unchecked"
+            || row["code"] == "incomplete-check"
             || row["rule"] == "unavailable-bundle"
             || row
                 .pointer("/resolution/snapshot/status")

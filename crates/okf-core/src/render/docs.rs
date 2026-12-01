@@ -1,22 +1,9 @@
-//! Render bundle documentation in an external format.
+//! Render a bundle as Markdown, HTML, GraphML, or Obsidian Markdown.
 //!
-//! [`render_docs`] turns a [`Bundle`] into a single self-contained artifact string. Formats:
-//!
-//! - **`md`** — a consolidated markdown document: a `Contents` list followed by one section
-//!   per concept (metadata + verbatim body), ordered by concept id. *Real.*
-//! - **`html`** — the `md` document rendered to a self-contained HTML page (minimal inline
-//!   CSS) via `pulldown-cmark`. *Real.*
-//! - **`graphml`** — delegates to [`crate::graph::render`] with `RenderFormat::Graphml`
-//!   (the link graph, not the prose). *Real.*
-//! - **`obsidian`** — a consolidated markdown variant whose cross-references use Obsidian
-//!   `[[wikilink]]` syntax (keyed by concept id), suitable for pasting into a vault. *Real.*
-//! - **`pdf`** — returns a clear error; PDF needs an external renderer and is not in v1. The
-//!   [`DocsFormat::Pdf`] arm is where a future PDF renderer would hook in.
-//! - **`index`** — not an artifact: it *writes* `index.md` files into the bundle. Handled by
-//!   [`crate::render::index::write_indexes`]; `render_docs` rejects it with guidance.
-//!
-//! All artifact outputs are deterministic: concepts are already sorted by id in the bundle,
-//! and the graph emitters sort their nodes/edges.
+//! [`render_docs`] returns an artifact string. Markdown and HTML include concept metadata
+//! and bodies in concept-ID order. Obsidian Markdown uses wikilinks for cross-references.
+//! GraphML represents the link graph. For PDF output, convert the HTML artifact with
+//! an external renderer. To publish bundle indexes, use [`crate::render::index::write_indexes`].
 use crate::bundle::loader::Bundle;
 use crate::error::{OkfError, Result};
 use crate::graph::build::build_graph;
@@ -37,7 +24,7 @@ pub enum DocsFormat {
     Graphml,
     /// Consolidated markdown with Obsidian `[[wikilinks]]`.
     Obsidian,
-    /// Not available in v1 (documented seam).
+    /// Recognized format name. Rendering requires an external HTML-to-PDF converter.
     Pdf,
     /// Write `index.md` files into the bundle (handled by [`crate::render::index`]).
     Index,
@@ -79,7 +66,7 @@ impl DocsFormat {
 
 /// Render the bundle's documentation as an artifact string in `format`.
 ///
-/// Returns an error for `pdf` (unsupported in v1) and for `index` (a write format — call
+/// Returns an error for `pdf` and for `index` (a write format handled by
 /// [`crate::render::index::write_indexes`]).
 pub fn render_docs(
     bundle: &Bundle,

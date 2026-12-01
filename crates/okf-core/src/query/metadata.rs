@@ -66,15 +66,44 @@ fn split_disjunction(raw: &str) -> Result<Vec<&str>> {
 impl Condition {
     pub fn parse(raw: &str) -> Result<Self> {
         let clauses = split_disjunction(raw)?;
-        let mut condition = Self::parse_predicate(clauses[0])?;
+        let mut condition = Self::parse_legacy_predicate(clauses[0])?;
         condition.alternatives = clauses[1..]
             .iter()
-            .map(|clause| Self::parse_predicate(clause))
+            .map(|clause| Self::parse_legacy_predicate(clause))
             .collect::<Result<_>>()?;
         condition.source = raw.into();
         Ok(condition)
     }
-    fn parse_predicate(raw: &str) -> Result<Self> {
+
+    pub(crate) fn parse_context_clauses(
+        raw: &str,
+        validate_field: impl Fn(&str) -> Result<()>,
+    ) -> Result<Vec<(String, Operator)>> {
+        split_disjunction(raw)?
+            .into_iter()
+            .map(|clause| {
+                Self::parse_predicate(clause, |field| {
+                    validate_field(field)?;
+                    Ok(field.to_owned())
+                })
+            })
+            .collect()
+    }
+
+    fn parse_legacy_predicate(raw: &str) -> Result<Self> {
+        let (selector, operator) = Self::parse_predicate(raw, Selector::parse)?;
+        Ok(Self {
+            selector,
+            operator,
+            source: raw.trim().into(),
+            alternatives: Vec::new(),
+        })
+    }
+
+    fn parse_predicate<T>(
+        raw: &str,
+        parse_selector: impl Fn(&str) -> Result<T>,
+    ) -> Result<(T, Operator)> {
         let raw = raw.trim();
         for (suffix, operator) in [
             (" is not null", Operator::IsNotNull),
@@ -83,12 +112,7 @@ impl Condition {
             (" absent", Operator::Absent),
         ] {
             if let Some(selector) = raw.strip_suffix(suffix) {
-                return Ok(Self {
-                    selector: Selector::parse(selector.trim())?,
-                    operator,
-                    source: raw.into(),
-                    alternatives: Vec::new(),
-                });
+                return Ok((parse_selector(selector.trim())?, operator));
             }
         }
         // Operators occur after a complete selector; bracket strings may contain operator text.
@@ -124,7 +148,7 @@ impl Condition {
             }
         }
         let (at,n,op)=split.ok_or_else(||OkfError::Usage(format!("invalid facet filter {raw:?}: expected selector =/!= JSON-scalar, selector [not] in [scalars], selector exists/absent, or selector is [not] null")))?;
-        let selector = Selector::parse(raw[..at].trim())?;
+        let selector = parse_selector(raw[..at].trim())?;
         let operand: Value = serde_json::from_str(raw[at + n..].trim())
             .map_err(|e| OkfError::Usage(format!("invalid filter operand: {e}")))?;
         let operator = if op == "=" || op == "!=" {
@@ -154,12 +178,7 @@ impl Condition {
                 Operator::NotIn(values)
             }
         };
-        Ok(Self {
-            selector,
-            operator,
-            source: raw.into(),
-            alternatives: Vec::new(),
-        })
+        Ok((selector, operator))
     }
     pub fn matches(&self, concept: &Concept) -> Result<bool> {
         // Evaluate all branches so OR does not conceal incompatible typed operands.
@@ -284,32 +303,128 @@ pub fn project(
     version: &str,
 ) -> Result<Value> {
     let root = yaml_serde::to_value(&concept.frontmatter.map).unwrap_or_default();
-    let mut cells = Vec::new();
-    for field in fields {
-        let cell = if field.starts_with('$') {
-            let value = match ComputedField::parse(field)? {
-                ComputedField::Id => json!(concept.id.0),
-                ComputedField::Bundle => json!(bundle),
-                ComputedField::Version => json!(version),
-                ComputedField::TrustTier => json!(concept.trust_tier().as_str()),
-                ComputedField::EffectiveStatus => json!(concept.effective_status()),
-            };
-            json!({"field":field,"present":true,"value":value})
-        } else {
-            let selection = Selector::parse(field)?.select(&root);
-            let values: Vec<_> = selection
-                .leaves
-                .iter()
-                .map(|o| json!({"path":o.path,"value":o.value}))
-                .collect();
-            json!({"field":field,"present":!values.is_empty()||selection.empty_lists>0,"occurrences":values,"empty_lists":selection.empty_lists})
-        };
-        cells.push(cell);
-    }
+    let cells = projection_cells(
+        &root,
+        fields,
+        |field| computed_projection_value(concept, bundle, version, field).map(Some),
+        |value| serde_json::to_value(value),
+    )?;
     Ok(
         json!({"kind":"projection","schema_version":1,"id":concept.id.0,"bundle":bundle,"version":version,"fields":cells}),
     )
 }
+
+pub(crate) fn computed_projection_value(
+    concept: &Concept,
+    bundle: Option<&str>,
+    version: &str,
+    field: &str,
+) -> Result<Value> {
+    Ok(match ComputedField::parse(field)? {
+        ComputedField::Id => json!(concept.id.0),
+        ComputedField::Bundle => json!(bundle),
+        ComputedField::Version => json!(version),
+        ComputedField::TrustTier => json!(concept.trust_tier().as_str()),
+        ComputedField::EffectiveStatus => json!(concept.effective_status()),
+    })
+}
+
+pub(crate) fn compiler_projection_cells(
+    concept: &Concept,
+    fields: &[String],
+    computed: impl Fn(&str) -> Result<Option<Value>>,
+) -> Result<Vec<Value>> {
+    let root = Yaml::Mapping(
+        concept
+            .frontmatter
+            .map
+            .iter()
+            .map(|(key, value)| (Yaml::String(key.clone()), value.clone()))
+            .collect(),
+    );
+    projection_cells(&root, fields, computed, strict_json_value)
+}
+
+fn projection_cells<E: std::fmt::Display>(
+    root: &Yaml,
+    fields: &[String],
+    computed: impl Fn(&str) -> Result<Option<Value>>,
+    convert: impl Fn(&Yaml) -> std::result::Result<Value, E>,
+) -> Result<Vec<Value>> {
+    fields
+        .iter()
+        .map(|field| {
+            if field.starts_with('$') {
+                let value = computed(field)?;
+                return Ok(json!({"field":field,"present":value.is_some(),"value":value}));
+            }
+            let selection = Selector::parse(field)?.select(root);
+            let values = selection
+                .leaves
+                .iter()
+                .map(|occurrence| {
+                    let value = convert(occurrence.value).map_err(|error| {
+                        OkfError::usage(format!(
+                            "cannot project {} at {} as JSON: {error}",
+                            field, occurrence.path
+                        ))
+                    })?;
+                    Ok(json!({"path":occurrence.path,"value":value}))
+                })
+                .collect::<Result<Vec<_>>>()?;
+            Ok(json!({"field":field,"present":!values.is_empty()||selection.empty_lists>0,"occurrences":values,"empty_lists":selection.empty_lists}))
+        })
+        .collect()
+}
+
+fn strict_json_value(value: &Yaml) -> std::result::Result<Value, &'static str> {
+    strict_json_value_with_depth(value, usize::MAX)
+}
+
+/// Convert authored YAML to JSON without coercion and with an explicit container allowance.
+pub(crate) fn strict_json_value_with_depth(
+    value: &Yaml,
+    remaining: usize,
+) -> std::result::Result<Value, &'static str> {
+    use serde_json::Number;
+    match value {
+        Yaml::Null => Ok(Value::Null),
+        Yaml::Bool(value) => Ok(Value::Bool(*value)),
+        Yaml::String(value) => Ok(Value::String(value.clone())),
+        Yaml::Number(value) => value
+            .as_u64()
+            .map(Number::from)
+            .or_else(|| value.as_i64().map(Number::from))
+            .or_else(|| value.as_f64().and_then(Number::from_f64))
+            .map(Value::Number)
+            .ok_or("non-finite YAML number"),
+        Yaml::Sequence(values) => {
+            let next = remaining
+                .checked_sub(1)
+                .ok_or("encoded result depth limit")?;
+            values
+                .iter()
+                .map(|value| strict_json_value_with_depth(value, next))
+                .collect()
+        }
+        Yaml::Mapping(values) => {
+            let next = remaining
+                .checked_sub(1)
+                .ok_or("encoded result depth limit")?;
+            values
+                .iter()
+                .map(|(key, value)| {
+                    let Yaml::String(key) = key else {
+                        return Err("YAML mapping key is not a string");
+                    };
+                    Ok((key.clone(), strict_json_value_with_depth(value, next)?))
+                })
+                .collect()
+        }
+        Yaml::Tagged(_) => Err("YAML tag has no JSON representation"),
+    }
+}
+
 pub fn facet(
     concepts: &[&Concept],
     field: &str,

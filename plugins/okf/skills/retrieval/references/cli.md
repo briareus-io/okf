@@ -3,6 +3,7 @@
 ## meta
 
 - [catalog](../../../references/commands/catalog.md)
+- [version](../../../references/commands/version.md)
 
 ## query
 
@@ -25,9 +26,14 @@
 - [bundle context](../../../references/commands/bundle-context.md)
 - [bundle resource list](../../../references/commands/bundle-resource-list.md)
 - [bundle resource show](../../../references/commands/bundle-resource-show.md)
+- [read](../../../references/commands/read.md)
 
 ## check
 
 - [computation check](../../../references/commands/computation-check.md)
 - [validate](../../../references/commands/validate.md)
 - [bundle validate](../../../references/commands/bundle-validate.md)
+
+## render
+
+- [render](../../../references/commands/render.md)

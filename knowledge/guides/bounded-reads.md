@@ -17,6 +17,23 @@ Use this guide when a query returns too much material or an automation needs to 
 response from a complete answer. Run the examples from the repository root. All examples below
 inspect the live manual without modifying it.
 
+## Did I get one match or only examine one document?
+
+```sh
+okf search knowledge --type Command --scan-limit 1 --limit 1 --json
+```
+
+With a scan budget of one, the search may miss a matching command. Now ask for a page of one after examining every eligible document:
+
+```sh
+okf search knowledge --type Command --full-scan --limit 1 --json
+```
+
+| Search | Evidence in the query summary | What to do |
+| --- | --- | --- |
+| One document examined | `scan_complete: false` | Widen the scan before claiming a command is absent. |
+| One match displayed after a full scan | `scan_complete: true`, `has_more: true` | Read another page if you need additional matches. |
+
 ## Choose which cost to bound
 
 | Need | Control | What it does not guarantee |
@@ -53,20 +70,6 @@ okf show reference/command-contracts knowledge --lines 1:20
 
 The line window is inclusive and includes serialized frontmatter. Use the heading numbers from the
 outline to choose a relevant window rather than assuming the first lines contain the answer.
-
-## Deliberately trigger and repair an incomplete scan
-
-```sh
-okf search knowledge --type Command --scan-limit 1 --limit 1 --json
-```
-
-Only one eligible document is examined. The scan-limit warning and partial examination explain why an empty result here cannot establish absence. To remove the scan budget while keeping the one-result page:
-
-```sh
-okf search knowledge --type Command --full-scan --limit 1 --json
-```
-
-The second search reports complete examination and displays just one match.
 
 For a complete unpaginated inventory:
 
@@ -129,11 +132,7 @@ Write previews do real preparation and validation work. Guarded digests and chan
 covered inputs; they are not constant-time metadata lookups. Views reduce reader output, not
 necessarily CPU or I/O. Per-invocation Git reuse does not create a cache shared across later calls.
 
-For local measurement, `scripts/benchmark_contracts.py` creates disposable fixtures at 100,
-1,000, and 10,000 concepts. Build the intended binary and run the helper with its matching
-`--binary`, `--build-profile`, and `--output` options. It measures elapsed time and output size,
-not peak memory, actual I/O, or a universal capacity limit. Compare like builds and retain
-completeness requirements when comparing results.
+For reproducible benchmark sizes, build settings, and measurement limits, see [development](../contributing/development.md#measure-query-cost).
 
 See [JSON automation](automate-with-json.md) for an executable completeness check,
 [search](../commands/search.md) for exact options, and

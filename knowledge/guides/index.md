@@ -3,12 +3,16 @@
 Choose the task you need to complete. Start with a worked guide, then use the linked concepts for
 meaning and command references for exact arguments.
 
-## Learn and find knowledge
+## Find an answer or prepare a handoff
 
-- [Tour this live knowledge bundle](tour-the-bundle.md) — Explore metadata, relationships, artifacts, and source impact in the manual itself.
-- [Find and read knowledge](find-and-read-knowledge.md) — Navigate, search, inspect evidence, and follow relationships.
-- [Save and run a query](save-and-run-queries.md) — Follow a recurring chain of links and relationships and read fields or sections from the matches.
-- [Performance and bounded reads](bounded-reads.md) — Choose scan, output, and expansion limits without mistaking partial reads for absence.
+| What do you need? | Start here |
+| --- | --- |
+| Answer a question once and cite the passage | [Find and read knowledge](find-and-read-knowledge.md) |
+| Repeat the same lookup for a different feature or team | [Save and run a query](save-and-run-queries.md) |
+| Give an agent the required evidence for a decision and flag gaps | [Give an agent the context it needs for a task](compile-context.md) |
+| Get less output or tell whether a search examined enough material | [Performance and bounded reads](bounded-reads.md) |
+
+For a guided introduction, [tour the live manual](tour-the-bundle.md) and trace a change in a command to the workflows that use it.
 
 ## Model, customize, and author
 

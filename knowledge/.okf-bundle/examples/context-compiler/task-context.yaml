@@ -1,0 +1,212 @@
+query_version: 2
+from: concept
+inputs:
+  role_tag:
+    type: string
+    default: role:technician
+    values:
+      - role:technician
+  use_case_tag:
+    type: string
+    default: use:meter-replacement
+    values:
+      - use:meter-replacement
+source:
+  mode: selected
+  baseline: compare
+branches:
+  - id: specifications
+    from: $start
+    steps:
+      - links:
+          rule:
+            - contribution
+        source:
+          bundle: garden.tasks
+          concept: Task
+        target:
+          bundle: garden.specifications
+          concept: Specification
+  - id: designs
+    from: specifications
+    steps:
+      - links:
+          rule:
+            - design_change
+        source:
+          bundle: garden.specifications
+          concept: Specification
+        target:
+          bundle: garden.specifications
+          concept: Design
+  - id: constraints
+    from: specifications
+    steps:
+      - links:
+          rule:
+            - obligation
+        source:
+          bundle: garden.specifications
+          concept: Specification
+        target:
+          bundle: garden.specifications
+          concept: Constraint
+  - id: readings
+    from: $start
+    steps:
+      - links:
+          rule:
+            - reading
+        source:
+          bundle: garden.tasks
+          concept: Task
+  - id: procedure_dependencies
+    from: readings
+    type:
+      bundle: garden.procedures
+      concept: Procedure
+    steps:
+      - links:
+          rule:
+            - dependency
+        source:
+          bundle: garden.procedures
+          concept: Procedure
+        target:
+          bundle: garden.procedures
+          concept: Procedure
+        repeat:
+          max_depth: 8
+  - id: policies
+    from:
+      list:
+        bundle: garden.policies
+        preset: technician-meter-policies
+    type:
+      bundle: garden.policies
+      concept: Policy
+    where:
+      - field: tags[]
+        op: eq
+        value:
+          input: role_tag
+      - field: tags[]
+        op: eq
+        value:
+          input: use_case_tag
+  - id: obligations
+    from: policies
+    where:
+      - 'effect="obligation"'
+      - 'applicability!="excluded"'
+  - id: applicable_policies
+    from: policies
+    where:
+      - 'applicability="applies"'
+  - id: governing
+    from: applicable_policies
+    steps:
+      - links:
+          rule:
+            - governing
+        source:
+          bundle: garden.policies
+          concept: Policy
+  - id: reviewed_material
+    from: [specifications, designs, constraints, readings, procedure_dependencies, applicable_policies, governing]
+select:
+  - id: assignment
+    from: $start
+    body: true
+    project:
+      - role
+      - use_case
+  - id: specifications
+    from: specifications
+    body: true
+  - id: designs
+    from: designs
+    body: true
+  - id: constraints
+    from: constraints
+    body: true
+  - id: procedure-dependencies
+    from: procedure_dependencies
+    body: true
+    purpose: Include the procedures required by the declared maintenance instructions.
+  - id: declared-readings
+    from: readings
+    section:
+      from_reference: true
+    purpose:
+      edge: purpose
+    required:
+      edge: required
+  - id: policy-applicability
+    from: policies
+    project: [effect, applicability]
+    required: false
+  - id: policy-bodies
+    from: applicable_policies
+    body: true
+  - id: governing-readings
+    from: governing
+    section:
+      from_reference: true
+    purpose:
+      edge: purpose
+    required:
+      edge: required
+requirements:
+  - id: task-domain
+    in: $start
+    assert:
+      all:
+        - 'role="technician"'
+        - 'use_case="meter-replacement"'
+  - id: readings-declared
+    in: $start
+    assert:
+      all:
+        - 'readings exists'
+  - id: specification-present
+    for_each: $start
+    in: specifications
+    assert:
+      count:
+        min: 1
+        unit: concept
+  - id: readings-present
+    for_each: $start
+    in: readings
+    assert:
+      count:
+        min: 1
+        unit: concept
+  - id: current-review-evidence
+    in: reviewed_material
+    assert:
+      all:
+        - '$effective_status!="deprecated"'
+        - field: $verification_current
+          op: eq
+          value: true
+        - field: stale_after
+          op: gt
+          as: timestamp
+          value:
+            time: evaluation
+            offset_seconds: 0
+  - id: applicable-obligations
+    in: obligations
+    assert:
+      all:
+        - decision:
+            field: applicability
+            pass:
+              - applies
+            fail:
+              - excluded
+            unknown:
+              - unknown
+    empty: pass

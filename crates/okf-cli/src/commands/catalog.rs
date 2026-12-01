@@ -365,7 +365,10 @@ pub fn writes_command(command: &Command) -> bool {
 
 /// Returns Some when a catalog-aware query handled the command; otherwise rewrites only
 /// the selected root so existing authoring/query handlers retain their established contracts.
-pub fn prepare(cli: &mut Cli) -> Result<Option<i32>> {
+pub fn prepare(
+    cli: &mut Cli,
+    expected_unversioned_definition: Option<&okf_core::query::engine::QueryContract>,
+) -> Result<Option<i32>> {
     if let Command::Catalog(args) = &cli.command {
         if args.command.is_none()
             && (cli.bundle_id.is_some()
@@ -521,6 +524,19 @@ pub fn prepare(cli: &mut Cli) -> Result<Option<i32>> {
             .saved_queries
             .get(&args.name)
             .ok_or_else(|| OkfError::Usage(format!("unknown saved query {:?}", args.name)))?;
+        let okf_core::bundle::settings::SavedQuery::Unversioned(query) = query else {
+            return Err(OkfError::usage(
+                "the saved query contract changed after preflight",
+            ));
+        };
+        super::compiler::validate_unversioned_options(args)?;
+        if let Some(expected) = expected_unversioned_definition
+            && !expected.matches_unversioned_definition(query)?
+        {
+            return Err(OkfError::usage(
+                "the saved query definition changed after preflight",
+            ));
+        }
         let limit = if args.full_scan {
             None
         } else {
@@ -961,8 +977,19 @@ fn run_scoped(cli: &Cli, context: &Context, graph: &CatalogGraph) -> Result<i32>
             for node in &nodes {
                 print_node(node, "bundle-affected", cli.json)?;
             }
+            let heading_consumers = super::heading_impact::report(
+                a,
+                context,
+                graph,
+                &raw,
+                cli.revision.as_deref(),
+                cli.revision.is_some()
+                    || okf_core::bundle::snapshot_context::is_inspection_active(),
+                cli.json,
+            )?;
             Ok(
-                if !nodes.is_empty() && a.fail_on.is_some_and(|s| s != crate::cli::FailOnArg::Never)
+                if (!nodes.is_empty() || heading_consumers)
+                    && a.fail_on.is_some_and(|s| s != crate::cli::FailOnArg::Never)
                 {
                     1
                 } else {
@@ -1426,6 +1453,21 @@ pub(super) fn run_lint_scoped(
                     finding.message
                 ))?;
             }
+        }
+        if let Some(severity) = okf_core::check::lint::rules::heading_reference::severity(
+            effective.settings.lint.heading_reference.as_deref(),
+        ) {
+            failed |= super::heading_check::lint(
+                graph,
+                examined,
+                &bundle,
+                ontology.as_ref(),
+                severity,
+                fail_on,
+                json_output,
+                emit,
+            )?
+            .1;
         }
         let Some(index_severity) = super::check::lint_severity(
             effective.settings.lint.index_coverage.as_deref(),
