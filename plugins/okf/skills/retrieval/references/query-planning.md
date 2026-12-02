@@ -191,6 +191,39 @@ ordinary views preserve default machine output. Read records by kind and inspect
 Historical reads must reopen the reported immutable identity; a changed working tree is not a
 substitute for unavailable historical evidence. The shared protocol owns snapshot/lock distinctions.
 
+## Effective dates and historical knowledge
+
+“Who managed Team A on March 5?” asks when an assignment was effective (valid time).
+“What did the bundle say on March 6 about March 5?” adds a cutoff for what had been
+recorded (transaction time). Keep March 5 fixed when comparing the earlier answer to
+today’s. Use the bundle’s timezone and date granularity. If an assignment changed
+during the requested day, report the change or establish which instant matters.
+
+**Git-backed evidence.** Identify the branch or publication channel relevant to the
+question. For a published bundle, look for a dated release or deployment record that
+identifies the commit in effect at the cutoff. A commit timestamp alone establishes
+neither publication nor availability to readers. If commit history itself is the agreed
+record, state that convention. Open the identified revision, for example with
+`okf show teams/team-a "$bundle" --revision "$commit"` when that concept holds the
+assignments. Read the effective dates there and cite the commit and concept. For a
+saved v2 query with selected sources, `--at` supplies an evaluation instant to its
+predicates. Revision selection determines which evidence the query reads.
+
+**Dated records.** Inspect the meaning of each authored date. For example, a bundle
+might preserve assignment versions with effective and recorded intervals. If its
+convention includes each start and excludes each end, select a version whose effective
+interval contains March 5 and whose recorded interval contains the March 6 cutoff.
+Apply both checks to the same version. Treat a missing end as open only if the bundle
+defines it that way. For an append-only history, use the documented correction or
+supersession rules to reconstruct the version visible at the cutoff.
+
+For example, a March 10 correction may say Bob took over on March 1. If the March 6
+snapshot or retained record still names Alice for March 5, report Alice for the
+historical question and Bob for the corrected view, citing each version. If only the
+corrected assignment survives, its effective date can answer the first question.
+Report the earlier recorded answer as unknown. A verification date alone cannot
+recover it.
+
 ## Run a saved read chain
 
 Choose a saved query when its starting set, hop directions, and filters answer a recurring

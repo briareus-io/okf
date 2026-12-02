@@ -138,6 +138,9 @@ For facets, paging, projection, expansion, or nested relationship conditions, re
 [query planning](references/query-planning.md). Its examples explain scan completeness and
 same-record correlation; use [search arguments](../../references/commands/search.md) for exact selector and flag syntax.
 
+For questions about what was effective on one date or known by another, follow
+[effective dates and historical knowledge](references/query-planning.md#effective-dates-and-historical-knowledge).
+
 When a source has `bundle_ref`, distinguish its requested snapshot from the actual resolved
 content and any separately labeled candidate. Open evidence using its returned bundle and revision.
 A matching digest or commit does not verify claims; retrieval neither accepts a lock update nor
