@@ -610,3 +610,47 @@ fn relative_environment_paths_are_bound_to_selection_origin() {
         .assert()
         .failure();
 }
+
+#[test]
+fn catalog_flag_overrides_conflicting_environment_catalog() {
+    let dir = fixture();
+    fs::create_dir(dir.path().join("b")).unwrap();
+    fs::write(
+        dir.path().join("b/m.md"),
+        "---\ntype: Note\ntitle: M\n---\nBody\n",
+    )
+    .unwrap();
+    fs::write(
+        dir.path().join("other.yaml"),
+        "catalog_version: 2\ndefault_bundle: demo.b\nbundles:\n  demo.b: {location: {type: directory, path: b}}\n",
+    )
+    .unwrap();
+    let nested = dir.path().join("a");
+    // Environment beats discovery of okf-catalog.yaml.
+    command(&nested)
+        .env("OKF_CATALOG", dir.path().join("other.yaml"))
+        .args(["list", "--json"])
+        .assert()
+        .success()
+        .stdout(
+            predicate::str::contains("\"id\":\"/m\"")
+                .and(predicate::str::contains("\"id\":\"/n\"").not()),
+        );
+    // A relative --catalog resolves from the invocation directory and beats the environment,
+    // both for context resolution and for catalog commands.
+    command(&nested)
+        .env("OKF_CATALOG", dir.path().join("other.yaml"))
+        .args(["--catalog", "../okf-catalog.yaml", "list", "--json"])
+        .assert()
+        .success()
+        .stdout(
+            predicate::str::contains("\"id\":\"/n\"")
+                .and(predicate::str::contains("\"id\":\"/m\"").not()),
+        );
+    command(&nested)
+        .env("OKF_CATALOG", dir.path().join("other.yaml"))
+        .args(["--catalog", "../okf-catalog.yaml", "catalog", "--json"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("demo.a").and(predicate::str::contains("demo.b").not()));
+}

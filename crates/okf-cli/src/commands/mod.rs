@@ -69,7 +69,11 @@ pub fn run(mut cli: Cli, expected_unversioned_definition: Option<&QueryContract>
             "{command_name} does not accept --guidance"
         )));
     }
-    if command_name == "changeset recover" && cli.guidance.as_deref().is_some_and(|v| v != "off") {
+    if command_name == "changeset recover"
+        && cli
+            .guidance
+            .is_some_and(|v| v != crate::cli::GuidanceArg::Off)
+    {
         return Err(okf_core::error::OkfError::Usage(
             "changeset recover accepts only --guidance off".into(),
         ));
@@ -106,10 +110,14 @@ pub fn run(mut cli: Cli, expected_unversioned_definition: Option<&QueryContract>
             "bundle select does not accept scope or historical revision flags".into(),
         ));
     }
-    if let Some(path) = &cli.catalog {
-        // SAFETY: runs on the main thread during dispatch, before any threads are spawned.
-        unsafe { std::env::set_var("OKF_CATALOG", std::env::current_dir()?.join(path)) };
-    }
+    // `--catalog` beats `$OKF_CATALOG`: install it for this invocation instead of mutating
+    // the process environment. Core readers consult it via `context::catalog_selector`.
+    let _catalog_guard = match &cli.catalog {
+        Some(path) => Some(okf_core::bundle::context::install_catalog_override(
+            std::env::current_dir()?.join(path),
+        )),
+        None => None,
+    };
     if let Command::Bundle(crate::cli::BundleCmd::Select(args)) = &cli.command {
         return bundle::select(args, cli.bundle_id.as_deref(), cli.json);
     }
@@ -169,16 +177,17 @@ pub fn run(mut cli: Cli, expected_unversioned_definition: Option<&QueryContract>
             "okf: discovery --fail-on {alias} is a compatibility alias for any; results have no severity"
         );
     }
-    let legacy_materialize = cli.revision.is_some()
-        && matches!(
+    let legacy_revision = cli.revision.clone().filter(|_| {
+        matches!(
             &cli.command,
             Command::Show(_)
                 | Command::Browse(_)
                 | Command::Artifact(_)
                 | Command::Ontology(_)
                 | Command::Bundle(_)
-        );
-    let _legacy_snapshot_guard = if legacy_materialize {
+        )
+    });
+    let _legacy_snapshot_guard = if let Some(revision) = legacy_revision {
         let name = crate::exit::command_name(&cli.command);
         if !crate::cli::supports_revision(&name) || catalog::writes_command(&cli.command) {
             return Err(okf_core::error::OkfError::Usage(format!(
@@ -191,12 +200,8 @@ pub fn run(mut cli: Cli, expected_unversioned_definition: Option<&QueryContract>
         let path = catalog::bundle_slot(&mut cli.command).and_then(|v| v.clone());
         let context =
             okf_core::bundle::context::current_context(path.as_deref(), cli.bundle_id.as_deref())?;
-        let snapshot = okf_core::bundle::snapshot_context::prepare_primary_revision(
-            &context,
-            cli.revision
-                .as_deref()
-                .expect("invariant: revision checked by enclosing branch"),
-        )?;
+        let snapshot =
+            okf_core::bundle::snapshot_context::prepare_primary_revision(&context, &revision)?;
         if let Some(slot) = catalog::bundle_slot(&mut cli.command) {
             *slot = Some(snapshot.context.primary.root.to_string_lossy().into_owned());
         }

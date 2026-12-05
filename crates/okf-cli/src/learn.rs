@@ -122,6 +122,17 @@ pub enum Family {
 }
 
 impl Family {
+    /// The serialized (kebab-case) name, as shown in reports.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Lint => "lint",
+            Self::Validate => "validate",
+            Self::Move => "move",
+            Self::ChangesetApply => "changeset-apply",
+            Self::OntologyApply => "ontology-apply",
+        }
+    }
+
     pub fn for_command(command: &Command) -> Option<Self> {
         match command {
             Command::Lint(a)
@@ -314,17 +325,57 @@ fn inventory(root: &Path) -> Result<Vec<PathBuf>> {
     Ok(paths)
 }
 
-fn execute(cmd: &LearnCmd, root: &Path) -> Result<Value> {
+/// One `okf learn` result: the ranked report is typed; other actions are small field maps.
+#[derive(Serialize)]
+#[serde(untagged)]
+enum Feedback {
+    Report(Report),
+    Fields(Value),
+}
+
+#[derive(Serialize)]
+struct Report {
+    enabled: bool,
+    patterns: Vec<ReportRow>,
+}
+
+#[derive(Serialize)]
+struct ReportRow {
+    version: String,
+    command: Family,
+    pattern: Pattern,
+    affected: u64,
+    invocations: u64,
+}
+
+/// The CLI spelling of a `ValueEnum` variant.
+fn value_name<T: ValueEnum>(value: &T) -> Result<String> {
+    value
+        .to_possible_value()
+        .map(|value| value.get_name().to_owned())
+        .ok_or_else(|| OkfError::Internal("value has no CLI spelling".into()))
+}
+
+fn execute(cmd: &LearnCmd, root: &Path) -> Result<Feedback> {
     // A missing store is a complete snapshot. Do not look again without a lock:
     // a concurrent enable or draft may create the store immediately afterwards.
     if !root.try_exists()? {
         match cmd {
             LearnCmd::Enable | LearnCmd::Draft { .. } => {}
-            LearnCmd::Disable | LearnCmd::Purge => return Ok(json!({"enabled": false})),
-            LearnCmd::Status => {
-                return Ok(json!({"directory": root, "enabled": false, "drafts": 0, "bytes": 0}));
+            LearnCmd::Disable | LearnCmd::Purge => {
+                return Ok(Feedback::Fields(json!({"enabled": false})));
             }
-            LearnCmd::Report => return Ok(json!({"enabled": false, "patterns": []})),
+            LearnCmd::Status => {
+                return Ok(Feedback::Fields(
+                    json!({"directory": root, "enabled": false, "drafts": 0, "bytes": 0}),
+                ));
+            }
+            LearnCmd::Report => {
+                return Ok(Feedback::Report(Report {
+                    enabled: false,
+                    patterns: Vec::new(),
+                }));
+            }
             LearnCmd::Export { .. } => return Err(OkfError::usage("no managed drafts")),
         }
     }
@@ -357,7 +408,7 @@ fn execute(cmd: &LearnCmd, root: &Path) -> Result<Value> {
                 }
             }
         }
-        return Ok(json!({"enabled":false}));
+        return Ok(Feedback::Fields(json!({"enabled":false})));
     }
     match cmd {
         LearnCmd::Enable | LearnCmd::Disable => {
@@ -367,7 +418,7 @@ fn execute(cmd: &LearnCmd, root: &Path) -> Result<Value> {
                 state.enabled = enabled;
                 save(root, &state)?;
             }
-            Ok(json!({"enabled":enabled}))
+            Ok(Feedback::Fields(json!({"enabled":enabled})))
         }
         LearnCmd::Status => {
             let files = inventory(root)?;
@@ -377,24 +428,31 @@ fn execute(cmd: &LearnCmd, root: &Path) -> Result<Value> {
                     bytes += fs::symlink_metadata(path)?.len();
                 }
             }
-            Ok(
+            Ok(Feedback::Fields(
                 json!({"directory":root,"enabled":load(root)?.enabled,"drafts":files.len(),"bytes":bytes}),
-            )
+            ))
         }
         LearnCmd::Report => {
             let state = load(root)?;
-            let mut rows = Vec::new();
+            let mut patterns = Vec::new();
             for (version, families) in state.versions {
                 for (family, counts) in families {
-                    for (pattern, n) in counts.affected {
-                        rows.push((n,json!({"version":version,"command":family,"pattern":pattern,"affected":n,"invocations":counts.invocations})));
+                    for (pattern, affected) in counts.affected {
+                        patterns.push(ReportRow {
+                            version: version.clone(),
+                            command: family,
+                            pattern,
+                            affected,
+                            invocations: counts.invocations,
+                        });
                     }
                 }
             }
-            rows.sort_by_key(|r| std::cmp::Reverse(r.0));
-            Ok(
-                json!({"enabled":state.enabled,"patterns":rows.into_iter().map(|r|r.1).collect::<Vec<_>>()}),
-            )
+            patterns.sort_by_key(|row| std::cmp::Reverse(row.affected));
+            Ok(Feedback::Report(Report {
+                enabled: state.enabled,
+                patterns,
+            }))
         }
         LearnCmd::Draft { kind, pattern } => {
             let dir = root.join("drafts");
@@ -403,11 +461,10 @@ fn execute(cmd: &LearnCmd, root: &Path) -> Result<Value> {
                 .prefix("draft-")
                 .suffix(".md")
                 .tempfile_in(&dir)?;
-            let kind = kind.to_possible_value().unwrap();
-            let mut body = format!("# Feedback ({})\n\n", kind.get_name());
+            let mut body = format!("# Feedback ({})\n\n", value_name(kind)?);
             if let Some(p) = pattern {
                 body.push_str("Pattern: ");
-                body.push_str(p.to_possible_value().unwrap().get_name());
+                body.push_str(&value_name(p)?);
                 body.push_str(
                     "\n\nSynthetic starting point (verify before claiming reproduction): ",
                 );
@@ -417,7 +474,7 @@ fn execute(cmd: &LearnCmd, root: &Path) -> Result<Value> {
             body.push_str(include_str!("../templates/feedback.md"));
             file.write_all(body.as_bytes())?;
             let (_, path) = file.keep().map_err(|e| e.error)?;
-            Ok(json!({"file":path,"text":body}))
+            Ok(Feedback::Fields(json!({"file":path,"text":body})))
         }
         LearnCmd::Export {
             draft,
@@ -469,9 +526,11 @@ fn execute(cmd: &LearnCmd, root: &Path) -> Result<Value> {
                 let mut tmp = NamedTempFile::new_in(parent)?;
                 tmp.write_all(body.as_bytes())?;
                 tmp.persist_noclobber(&dest).map_err(|e| e.error)?;
-                Ok(json!({"exported":dest}))
+                Ok(Feedback::Fields(json!({"exported":dest})))
             } else {
-                Ok(json!({"destination":dest,"text":body,"confirmation":digest}))
+                Ok(Feedback::Fields(
+                    json!({"destination":dest,"text":body,"confirmation":digest}),
+                ))
             }
         }
         LearnCmd::Purge => unreachable!(),
@@ -494,29 +553,57 @@ pub fn run(cmd: &LearnCmd, json_output: bool) -> Result<i32> {
     let data = execute(cmd, &location()?)?;
     if json_output {
         crate::output::print_line(&json!({"kind":"feedback","action":cmd.name(),"data":data}))?;
-    } else if matches!(cmd, LearnCmd::Report) {
-        let rows = data["patterns"].as_array().expect("ranked report rows");
-        if rows.is_empty() {
-            crate::output::print_text_line(format_args!("No outcomes recorded."))?;
-        }
-        for row in rows {
-            crate::output::print_text_line(format_args!(
-                "{}  {}  {}  {} of {} qualifying invocations",
-                row["version"].as_str().unwrap(),
-                row["command"].as_str().unwrap(),
-                row["pattern"].as_str().unwrap(),
-                row["affected"],
-                row["invocations"]
-            ))?;
-        }
     } else {
-        for (key, value) in data.as_object().expect("feedback object") {
-            if let Some(s) = value.as_str() {
-                crate::output::print_text_line(format_args!("{key}: {s}"))?;
-            } else {
-                crate::output::print_text_line(format_args!("{key}: {value:#}"))?;
+        match data {
+            Feedback::Report(report) => {
+                if report.patterns.is_empty() {
+                    crate::output::print_text_line(format_args!("No outcomes recorded."))?;
+                }
+                for row in report.patterns {
+                    crate::output::print_text_line(format_args!(
+                        "{}  {}  {}  {} of {} qualifying invocations",
+                        row.version,
+                        row.command.as_str(),
+                        value_name(&row.pattern)?,
+                        row.affected,
+                        row.invocations
+                    ))?;
+                }
+            }
+            Feedback::Fields(Value::Object(fields)) => {
+                for (key, value) in fields {
+                    if let Some(s) = value.as_str() {
+                        crate::output::print_text_line(format_args!("{key}: {s}"))?;
+                    } else {
+                        crate::output::print_text_line(format_args!("{key}: {value:#}"))?;
+                    }
+                }
+            }
+            Feedback::Fields(other) => {
+                crate::output::print_text_line(format_args!("{other:#}"))?;
             }
         }
     }
     Ok(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn report_names_match_serialized_names() {
+        for family in [
+            Family::Lint,
+            Family::Validate,
+            Family::Move,
+            Family::ChangesetApply,
+            Family::OntologyApply,
+        ] {
+            assert_eq!(json!(family), family.as_str());
+        }
+        for pattern in Pattern::value_variants() {
+            assert_eq!(json!(pattern), value_name(pattern).unwrap());
+        }
+    }
 }

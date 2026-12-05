@@ -1,6 +1,9 @@
 //! Explicit portable context and bounded support-resource inspection.
 use crate::{
-    cli::{BundleCmd, BundleContextArgs, BundleResourceCmd, BundleResourceShowArgs},
+    cli::{
+        BundleCmd, BundleContextArgs, BundleResourceCmd, BundleResourceShowArgs, GuidanceArg,
+        SettingsDetailArg,
+    },
     output,
 };
 use okf_core::bundle::context_receipt::ContextReceipt;
@@ -224,7 +227,27 @@ pub fn run(command: &BundleCmd, json_output: bool) -> Result<i32> {
     }
 }
 fn context(args: &BundleContextArgs, json_output: bool) -> Result<i32> {
-    let root = resolve_bundle(args.bundle.as_deref())?;
+    let root = match resolve_bundle(args.bundle.as_deref()) {
+        Err(OkfError::Environment(message)) => {
+            let selected =
+                okf_core::bundle::context::current_context(args.bundle.as_deref(), None)?;
+            let Some(id) = selected.primary.id else {
+                return Err(OkfError::Environment(message));
+            };
+            let requested = super::catalog::examination_scope();
+            if json_output {
+                output::print_line(&json!({
+                    "kind": "context-scope", "requested": requested, "examined": [],
+                    "unavailable": [id], "complete": false
+                }))?;
+            }
+            output::mark_partial("examination", "context-scope-unavailable");
+            return Err(OkfError::Environment(format!(
+                "primary bundle {id}: {message}"
+            )));
+        }
+        result => result?,
+    };
     let selected = okf_core::bundle::context::current_context(Some(&root.to_string_lossy()), None)?;
     let scope = okf_core::graph::catalog::resolve_scope(
         &selected,
@@ -394,9 +417,9 @@ fn context_one(
     let (settings, omitted) = settings_view(
         &context,
         if args.format.is_some() {
-            "compact"
+            SettingsDetailArg::Compact
         } else {
-            &args.settings_detail
+            args.settings_detail
         },
         !args.workflow.is_empty(),
     )?;
@@ -404,6 +427,16 @@ fn context_one(
     let mandatory_bytes = share_instruction_files(&mut context.records);
 
     if json_output {
+        if args.settings_detail == SettingsDetailArg::Compact {
+            // Keep origins only for settings the compact projection still shows.
+            context.setting_origins.retain(|path, _| {
+                let mut value = &settings["settings"];
+                for part in path.split('.') {
+                    value = &value[part];
+                }
+                !value.is_null()
+            });
+        }
         let mut head =
             serde_json::to_value(&context).map_err(|e| OkfError::Internal(e.to_string()))?;
         if let Some(object) = head.as_object_mut() {
@@ -411,19 +444,8 @@ fn context_one(
             object.remove("state_components");
         }
         head["effective_settings"] = settings.clone();
-        if args.settings_detail == "compact" {
-            head["setting_origins"]
-                .as_object_mut()
-                .expect("invariant: setting_origins serializes as an object")
-                .retain(|path, _| {
-                    let mut value = &settings["settings"];
-                    for part in path.split('.') {
-                        value = &value[part];
-                    }
-                    !value.is_null()
-                });
-        }
-        head["settings_projection"] = json!({"detail":args.settings_detail,"omitted":omitted});
+        head["settings_projection"] =
+            json!({"detail":args.settings_detail.as_str(),"omitted":omitted});
         head["kind"] = json!("bundle-context");
         head["bundle"] = json!(bundle);
         head["primary"] = json!(primary);
@@ -454,7 +476,7 @@ fn context_one(
             ))?;
         }
         let mut settings = compact_query_steps(settings);
-        if args.settings_detail == "compact"
+        if args.settings_detail == SettingsDetailArg::Compact
             && let Some(queries) = settings["settings"]
                 .as_object_mut()
                 .and_then(|map| map.remove("saved_queries"))
@@ -466,7 +488,7 @@ fn context_one(
             yaml_serde::to_string(&text_settings(settings))
                 .map_err(|e| OkfError::Internal(e.to_string()))?
         ))?;
-        if args.settings_detail == "full" {
+        if args.settings_detail == SettingsDetailArg::Full {
             output::print_text_line(format_args!(
                 "Setting origins:\n{}",
                 yaml_serde::to_string(&context.setting_origins)
@@ -596,13 +618,13 @@ fn add_selection_metadata(record: &mut Value, selection: &manifest::ContextReque
 /// Operational defaults remain visible; optional null/empty leaves can be omitted explicitly.
 fn settings_view(
     context: &manifest::BundleContext,
-    detail: &str,
+    detail: SettingsDetailArg,
     workflow_requested: bool,
 ) -> Result<(Value, Vec<String>)> {
-    let mut value = serde_json::to_value(&context.effective_settings)
-        .map_err(|e| OkfError::Internal(e.to_string()))?;
     let mut omitted = Vec::new();
-    if detail == "full" {
+    if detail == SettingsDetailArg::Full {
+        let value = serde_json::to_value(&context.effective_settings)
+            .map_err(|e| OkfError::Internal(e.to_string()))?;
         return Ok((value, omitted));
     }
     let mut groups = std::collections::BTreeSet::from(["ontology"]);
@@ -661,10 +683,15 @@ fn settings_view(
         };
         groups.extend(relevant.iter().copied());
     }
+    let mut value = serde_json::to_value(&context.effective_settings)
+        .map_err(|e| OkfError::Internal(e.to_string()))?;
+    let settings = value
+        .get_mut("settings")
+        .and_then(Value::as_object_mut)
+        .ok_or_else(|| {
+            OkfError::Internal("bundle settings did not serialize as an object".into())
+        })?;
     if workflow_requested && !context.selection.operations.iter().any(|op| op == "query") {
-        let settings = value["settings"]
-            .as_object_mut()
-            .expect("settings serialize as an object");
         if let Some(queries) = settings
             .get_mut("saved_queries")
             .and_then(Value::as_object_mut)
@@ -683,6 +710,9 @@ fn settings_view(
                 omitted.push("saved_queries: outside selected workflows".into());
             }
             if queries.is_empty() {
+                // Output contract: under `preserve_order`, `Map::remove` swap-removes, moving the
+                // last settings group into this slot. Filtering the typed map before serializing
+                // would change the established key order.
                 settings.remove("saved_queries");
             }
         } else {
@@ -690,16 +720,13 @@ fn settings_view(
         }
     }
     if !all {
-        value["settings"]
-            .as_object_mut()
-            .expect("invariant: settings view is an object")
-            .retain(|key, _| {
-                let retain = groups.contains(key.as_str());
-                if !retain {
-                    omitted.push(format!("{key}: outside selected operations"));
-                }
-                retain
-            });
+        settings.retain(|key, _| {
+            let retain = groups.contains(key.as_str());
+            if !retain {
+                omitted.push(format!("{key}: outside selected operations"));
+            }
+            retain
+        });
     }
     fn prune(value: &mut Value, path: &str, omitted: &mut Vec<String>) {
         if let Some(map) = value.as_object_mut() {
@@ -765,7 +792,13 @@ fn share_instruction_files(records: &mut [Value]) -> usize {
         };
         let size = body.len();
         let mandatory = record["instruction_role"] == "task-guidance";
-        let Some(file) = record["origin"]["instructions_file"].as_str() else {
+        let origin = &record["origin"];
+        // A record without a file-backed body (or its digest) is never shared:
+        // a changed file must never be represented by a reference to different bytes.
+        let (Some(file), Some(digest)) = (
+            origin["instructions_file"].as_str(),
+            origin["instruction_digest"].as_str(),
+        ) else {
             if mandatory {
                 mandatory_bytes += size;
             }
@@ -775,19 +808,11 @@ fn share_instruction_files(records: &mut [Value]) -> usize {
             .components()
             .filter(|part| *part != Component::CurDir)
             .collect();
-        // A changed file must never be represented by a reference to different bytes.
-        let key = (
-            path,
-            record["origin"]["instruction_digest"]
-                .as_str()
-                .expect("loaded instruction file has a digest")
-                .to_owned(),
-        );
+        let key = (path, digest.to_owned());
         if let Some((owner, counted_as_mandatory)) = owners.get_mut(&key) {
-            record
-                .as_object_mut()
-                .expect("instruction record is an object")
-                .remove("instructions");
+            if let Some(object) = record.as_object_mut() {
+                object.remove("instructions");
+            }
             record["content"] = json!("shared");
             record["instructions_ref"] = owner.clone();
             if mandatory && !*counted_as_mandatory {
@@ -1056,20 +1081,23 @@ pub fn incidental(
     root: &Path,
     command: &str,
     json_output: bool,
-    requested: Option<&str>,
+    requested: Option<GuidanceArg>,
 ) -> Result<()> {
     let commands = command_names();
     let Some(loaded) = manifest::load(root)? else {
         return Ok(());
     };
     let display = &loaded.manifest.guidance.display;
-    let mode = requested.unwrap_or(if json_output {
-        &display.json
-    } else {
-        &display.text
-    });
+    let mode = match requested {
+        Some(mode) => mode,
+        None => GuidanceArg::from_display(if json_output {
+            &display.json
+        } else {
+            &display.text
+        })?,
+    };
     manifest::validate_commands(&loaded.manifest, &commands)?;
-    if mode == "off" {
+    if mode == GuidanceArg::Off {
         return Ok(());
     }
     let request = manifest::ContextRequest {
@@ -1083,7 +1111,7 @@ pub fn incidental(
 
 pub(super) fn print_incidental(
     context: manifest::BundleContext,
-    mode: &str,
+    mode: GuidanceArg,
     json_output: bool,
     share_files: bool,
 ) -> Result<()> {
@@ -1103,7 +1131,7 @@ pub(super) fn print_incidental(
     for record in &mut records {
         record["context_digest"] = json!(context.context_digest);
         annotate_origin(record, root, context.effective_settings.bundle.as_deref());
-        if mode == "summary" {
+        if mode == GuidanceArg::Summary {
             if let Some(object) = record.as_object_mut() {
                 object.remove("instructions");
             }
@@ -1130,7 +1158,7 @@ pub(super) fn print_incidental(
                     .as_str()
                     .unwrap_or("bundle instructions")
             );
-            if mode == "full" {
+            if mode == GuidanceArg::Full {
                 if let Some(body) = record["instructions"].as_str() {
                     eprintln!("{body}");
                 }

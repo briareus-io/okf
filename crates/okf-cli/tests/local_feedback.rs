@@ -148,6 +148,22 @@ fn enabled_collection_preserves_command_results_and_excludes_input() {
         assert_eq!(row["affected"], 1);
         assert_eq!(row["invocations"], 1);
     }
+    let text = run(home, &["learn", "report"]);
+    assert!(text.status.success());
+    let expected: String = patterns
+        .iter()
+        .map(|r| {
+            format!(
+                "{}  {}  {}  {} of {} qualifying invocations\n",
+                r["version"].as_str().unwrap(),
+                r["command"].as_str().unwrap(),
+                r["pattern"].as_str().unwrap(),
+                r["affected"],
+                r["invocations"]
+            )
+        })
+        .collect();
+    assert_eq!(String::from_utf8(text.stdout).unwrap(), expected);
     let store = fs::read_to_string(root.join("state.json")).unwrap();
     assert!(!store.contains("sentinel"));
     data(home, &["learn", "disable", "--json"]);

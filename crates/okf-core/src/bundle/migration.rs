@@ -152,7 +152,7 @@ fn stage(plan: &mut MigrationPlan, path: PathBuf, after: Option<String>) -> Resu
 pub fn plan(config: &Path) -> Result<MigrationPlan> {
     plan_with_options(config, MigrationOptions::default())
 }
-#[allow(
+#[expect(
     clippy::needless_pass_by_value,
     reason = "public API takes options by value"
 )]
@@ -483,12 +483,21 @@ pub fn apply(plan: &MigrationPlan) -> Result<MigrationReport> {
     }
     // Recompute the complete plan: a saved plan cannot introduce arbitrary write destinations.
     let expected = plan_with_options(&plan.config, plan.options.clone())?;
-    if serde_json::to_value(&expected).unwrap() != serde_json::to_value(plan).unwrap() {
+    let comparable = |plan: &MigrationPlan| {
+        serde_json::to_value(plan)
+            .map_err(|e| OkfError::Internal(format!("cannot serialize migration plan: {e}")))
+    };
+    if comparable(&expected)? != comparable(plan)? {
         return Err(usage(
             "migration plan changed or inputs are stale; regenerate and review",
         ));
     }
-    let base = plan.config.parent().unwrap();
+    let base = plan.config.parent().ok_or_else(|| {
+        usage(format!(
+            "migration config {} has no parent directory",
+            plan.config.display()
+        ))
+    })?;
     let lock_path = base.join(".okf-migration.lock");
     super::remote::ensure_writable(&lock_path)?;
     for change in &plan.changes {

@@ -314,6 +314,28 @@ fn add_and_edit_previews_validate_and_show_diff_without_writes() {
 }
 
 #[test]
+fn edit_preview_shows_only_the_changed_status_and_nearby_context() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("soup.md");
+    let before = "---\ntype: Note\ntitle: Soup\nstatus: draft\n---\n# Soup\n\nParagraph one.\n\nParagraph two.\n";
+    std::fs::write(&path, before).unwrap();
+
+    let args = ["edit", "soup", "--set", "status=final"];
+    let preview = cli(dir.path(), &[&args[..], &["--dry-run"]].concat());
+    success(&preview);
+    let preview = String::from_utf8(preview.stdout).unwrap();
+    assert!(preview.contains("@@ -1,7 +1,7 @@\n ---\n type: Note\n title: Soup\n-status: draft\n+status: final\n ---\n # Soup\n \n"), "{preview}");
+    assert!(!preview.contains("Paragraph"));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
+
+    success(&cli(dir.path(), &args));
+    assert_eq!(
+        std::fs::read_to_string(path).unwrap(),
+        before.replace("status: draft", "status: final")
+    );
+}
+
+#[test]
 fn malformed_or_unsupported_yaml_and_patch_errors_leave_file_unchanged() {
     let dir = setup();
     let before = std::fs::read(dir.path().join("onboarding.md")).unwrap();

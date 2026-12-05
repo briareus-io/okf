@@ -11,7 +11,10 @@ use okf_core::{
 };
 use serde_json::json;
 
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "inputs come from separate layers (graph, bundle, ontology, output policy) with no shared owning type"
+)]
 pub(super) fn lint(
     graph: &CatalogGraph,
     examined: &ExaminedBundle,

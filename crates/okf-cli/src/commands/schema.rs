@@ -6,7 +6,7 @@
 //! `group`, `mutates` flag and output `stream` (things clap does not model).
 use crate::output;
 use clap::{ArgAction, Command as ClapCommand};
-use okf_core::error::Result;
+use okf_core::error::{OkfError, Result};
 use serde_json::{Value, json};
 
 /// OKF spec version(s) this CLI targets.
@@ -78,13 +78,13 @@ pub fn run_schema(_json: bool) -> Result<i32> {
         };
         if cmd.has_subcommands() {
             if name == "catalog" {
-                output::print_line(&command_record(&name, cmd))?;
+                output::print_line(&command_record(&name, cmd)?)?;
             }
             for child in cmd.get_subcommands() {
                 emit_leaves(&name, child)?;
             }
         } else {
-            output::print_line(&command_record(&name, cmd))?;
+            output::print_line(&command_record(&name, cmd)?)?;
         }
         Ok(())
     }
@@ -209,12 +209,16 @@ fn output_record_contracts() -> Value {
 }
 
 /// Build the `{"kind":"command",...}` record for one leaf command.
-fn command_record(full_name: &str, cmd: &ClapCommand) -> Value {
+fn command_record(full_name: &str, cmd: &ClapCommand) -> Result<Value> {
     let okf_core::operation::Metadata {
         group,
         mutates,
         stream,
-    } = okf_core::operation::metadata(full_name).expect("clap command has operation metadata");
+    } = okf_core::operation::metadata(full_name).ok_or_else(|| {
+        OkfError::Internal(format!(
+            "clap command {full_name} has no operation metadata"
+        ))
+    })?;
     let summary = cmd
         .get_about()
         .map(std::string::ToString::to_string)
@@ -282,7 +286,7 @@ fn command_record(full_name: &str, cmd: &ClapCommand) -> Value {
         _ => json!({"stream": stream}),
     };
 
-    json!({
+    Ok(json!({
         "kind": "command",
         "name": full_name,
         "group": group,
@@ -291,14 +295,14 @@ fn command_record(full_name: &str, cmd: &ClapCommand) -> Value {
         "mutates_when": if mutates {mutates_when} else {Value::Null},
         "supported_globals": {"json":true,"bundle-id":crate::cli::supports_bundle(full_name),"scope-bundle":crate::cli::supports_scope(full_name),"catalog-scope":crate::cli::supports_scope(full_name),"revision":crate::cli::supports_revision(full_name),"workspace-revision":crate::cli::supports_revision(full_name),"bundle-revision":crate::cli::supports_revision(full_name),"catalog":crate::cli::supports_catalog(full_name),"guidance":crate::cli::supports_guidance(full_name),"context":crate::cli::supports_context(full_name),"selection":crate::cli::supports_selection(full_name)},
         "selection_restrictions": if full_name == "doctor" {json!(["incompatible with --migrate-config and --migration-apply"])} else {json!([])},
-        "guidance_values": if full_name == "changeset recover" {json!(["off"])} else if crate::cli::supports_guidance(full_name) {json!(["full", "summary", "off"])} else {json!([])},
+        "guidance_values": if full_name == "changeset recover" {json!([crate::cli::GuidanceArg::Off.as_str()])} else if crate::cli::supports_guidance(full_name) {json!(<crate::cli::GuidanceArg as clap::ValueEnum>::value_variants().iter().map(|mode| mode.as_str()).collect::<Vec<_>>())} else {json!([])},
         "availability": {"remote_fetch": cfg!(feature="url-sources"), "pdf":false},
         "summary": summary,
         "args": args,
         "output": output,
         "stream_contract": stream_contract(full_name, stream),
         "effects": effects(full_name, mutates),
-    })
+    }))
 }
 
 fn compiler_exit_codes() -> Value {

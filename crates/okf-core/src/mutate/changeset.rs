@@ -188,6 +188,8 @@ impl Plan {
     }
 }
 struct ScopeCapture {
+    /// The request this capture answers; re-capturing it must reproduce `signature`.
+    request: ScopeRequest,
     gate: super::gate::Scope,
     files: BTreeMap<String, BTreeSet<PathBuf>>,
     signature: String,
@@ -199,20 +201,39 @@ fn incomplete(message: impl Into<String>) -> OkfError {
 fn conflict(message: impl Into<String>) -> OkfError {
     OkfError::classified(crate::error::FailureReason::BaselineConflict, message)
 }
-fn scope_context(
-    root: &Path,
-    request: &ScopeRequest,
-) -> Result<(crate::bundle::context::Context, Vec<String>)> {
-    let context = crate::bundle::context::current_context(Some(&root.to_string_lossy()), None)?;
-    let catalog = context
-        .catalog
-        .as_ref()
-        .ok_or_else(|| incomplete("scoped changeset requires an available catalog"))?;
-    if context.primary.id.is_none() {
+/// A scope checked by [`scope_context`]: the catalog is available, the primary bundle is
+/// registered in it, and every ID names an available catalog entry.
+struct ResolvedScope {
+    catalog: crate::bundle::catalog::Catalog,
+    config_path: Option<PathBuf>,
+    primary_id: String,
+    ids: Vec<String>,
+}
+impl ResolvedScope {
+    /// Roots of the scoped bundles other than the primary bundle.
+    fn roots(&self) -> Vec<PathBuf> {
+        self.ids
+            .iter()
+            .filter(|id| **id != self.primary_id)
+            .map(|id| self.catalog.entries[id].root.clone())
+            .collect()
+    }
+}
+fn scope_context(root: &Path, request: &ScopeRequest) -> Result<ResolvedScope> {
+    let crate::bundle::context::Context {
+        primary,
+        catalog,
+        config_path,
+        ..
+    } = crate::bundle::context::current_context(Some(&root.to_string_lossy()), None)?;
+    let Some(catalog) = catalog else {
+        return Err(incomplete("scoped changeset requires an available catalog"));
+    };
+    let Some(primary_id) = primary.id else {
         return Err(incomplete(
             "scoped changeset requires a registered primary bundle",
         ));
-    }
+    };
     let ids = if request.catalog_scope {
         catalog.entries.keys().cloned().collect::<BTreeSet<_>>()
     } else {
@@ -227,29 +248,26 @@ fn scope_context(
             return Err(incomplete(format!("scoped bundle unavailable: {id}")));
         }
     }
-    Ok((context, ids.into_iter().collect()))
+    Ok(ResolvedScope {
+        catalog,
+        config_path,
+        primary_id,
+        ids: ids.into_iter().collect(),
+    })
 }
 fn scope_roots(root: &Path, request: &ScopeRequest) -> Result<Vec<PathBuf>> {
-    let (context, ids) = scope_context(root, request)?;
-    Ok(resolved_scope_roots(&context, &ids))
-}
-fn resolved_scope_roots(context: &crate::bundle::context::Context, ids: &[String]) -> Vec<PathBuf> {
-    let catalog = context.catalog.as_ref().unwrap();
-    ids.iter()
-        .filter(|id| Some(id.as_str()) != context.primary.id.as_deref())
-        .map(|id| catalog.entries[id].root.clone())
-        .collect()
+    Ok(scope_context(root, request)?.roots())
 }
 fn capture_scope(root: &Path, request: &ScopeRequest) -> Result<ScopeCapture> {
-    let (context, ids) = scope_context(root, request)?;
-    capture_resolved_scope(context, ids, request)
+    capture_resolved_scope(scope_context(root, request)?, request)
 }
-fn capture_resolved_scope(
-    context: crate::bundle::context::Context,
-    ids: Vec<String>,
-    request: &ScopeRequest,
-) -> Result<ScopeCapture> {
-    let catalog = context.catalog.as_ref().unwrap();
+fn capture_resolved_scope(scope: ResolvedScope, request: &ScopeRequest) -> Result<ScopeCapture> {
+    let ResolvedScope {
+        catalog,
+        config_path,
+        primary_id,
+        ids,
+    } = scope;
     // Catalog bytes plus resolved entries cover registration and override changes.
     // Effective settings below cover external sidecar contents and configuration.
     let entries: Vec<_> = catalog.entries.values().map(|e| (e, &e.settings)).collect();
@@ -258,12 +276,8 @@ fn capture_resolved_scope(
             &catalog.path,
             std::fs::read(&catalog.path)?,
             entries,
-            context
-                .config_path
-                .as_ref()
-                .map(std::fs::read)
-                .transpose()?,
-            &context.config_path,
+            config_path.as_ref().map(std::fs::read).transpose()?,
+            &config_path,
             &ids,
             request.catalog_scope,
         ))
@@ -273,7 +287,7 @@ fn capture_resolved_scope(
     let mut target_files = BTreeMap::new();
     let mut roots = Vec::new();
     for id in ids {
-        if Some(id.as_str()) == context.primary.id.as_deref() {
+        if id == primary_id {
             continue;
         }
         let target = &catalog.entries[&id].root;
@@ -294,8 +308,9 @@ fn capture_resolved_scope(
         targets.insert(id, (bundle, ontology));
     }
     Ok(ScopeCapture {
+        request: request.clone(),
         gate: super::gate::Scope {
-            primary_id: context.primary.id.unwrap(),
+            primary_id,
             targets,
         },
         files: target_files,
@@ -885,8 +900,10 @@ pub fn prepare_scoped(
     let mut directories = BTreeSet::new();
     for (path, content) in &before {
         let target = stage.join(path);
-        if directories.insert(target.parent().unwrap().to_path_buf()) {
-            std::fs::create_dir_all(target.parent().unwrap())?;
+        if let Some(dir) = target.parent()
+            && directories.insert(dir.to_path_buf())
+        {
+            std::fs::create_dir_all(dir)?;
         }
         std::fs::write(target, content)?;
     }
@@ -1059,7 +1076,7 @@ pub fn prepare_scoped(
     transaction::preflight(root, &changes)?;
     if let Some(scope) = &scope {
         super::gate::check_changes_scoped(root, &changes, require_gate, &scope.gate)?;
-        if capture_scope(root, request.as_ref().unwrap())?.signature != scope.signature {
+        if capture_scope(root, &scope.request)?.signature != scope.signature {
             return Err(conflict(
                 "scoped examination inputs changed during planning; preview again",
             ));
@@ -1074,7 +1091,7 @@ pub fn prepare_scoped(
         before,
         interpretation,
         scope: scope.map(|scope| ScopeBaseline {
-            request: request.unwrap(),
+            request: scope.request,
             signature: scope.signature,
             examined: std::iter::once(scope.gate.primary_id)
                 .chain(scope.gate.targets.into_keys())
@@ -1184,13 +1201,13 @@ pub fn digest_read_only_scoped_with_evidence(
     let scope = if let Some(request) = &request {
         let roots = scope_roots(root, request)?;
         _readers = digest_scope_locks(&roots)?;
-        let (context, ids) = scope_context(root, request)?;
-        if resolved_scope_roots(&context, &ids) != roots {
+        let resolved = scope_context(root, request)?;
+        if resolved.roots() != roots {
             return Err(conflict(
                 "scope mapping changed while acquiring read barriers; retry",
             ));
         }
-        Some(capture_resolved_scope(context, ids, request)?)
+        Some(capture_resolved_scope(resolved, request)?)
     } else {
         None
     };

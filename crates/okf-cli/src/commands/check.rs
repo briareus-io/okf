@@ -71,18 +71,19 @@ pub fn run_source_scan(args: &SourceScanArgs, json_output: bool) -> Result<i32> 
 /// `okf validate [bundle]` — conformance (three hard rules). Exit 1 on nonconformance.
 pub fn run_validate(args: &crate::cli::ValidateArgs, json: bool) -> Result<i32> {
     let root = resolve_bundle(args.bundle.as_deref())?;
+    use crate::cli::ValidationProfileArg;
+    use okf_core::check::validate::ValidationProfile;
     let report = okf_core::check::validate::validate_bundle_profile(
         &root,
-        if args.profile == "bundle" {
-            okf_core::check::validate::ValidationProfile::Bundle
-        } else {
-            okf_core::check::validate::ValidationProfile::Core
+        match args.profile {
+            ValidationProfileArg::Bundle => ValidationProfile::Bundle,
+            ValidationProfileArg::Core => ValidationProfile::Core,
         },
     )?;
     if json {
-        if args.profile == "bundle" {
+        if args.profile == ValidationProfileArg::Bundle {
             output::print_line(
-                &json!({"kind":"validation-profile","profile":args.profile,"conformant":report.is_conformant()}),
+                &json!({"kind":"validation-profile","profile":args.profile.as_str(),"conformant":report.is_conformant()}),
             )?;
         }
         for v in &report.violations {

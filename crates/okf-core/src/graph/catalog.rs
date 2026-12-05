@@ -920,7 +920,10 @@ fn build_catalog_graph_impl(
 }
 /// Extract occurrences using the same path bases, selectors, and relationship rules for
 /// full graph scans and on-demand outbound reads.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "shared by full scans and on-demand reads, which hold these inputs in different places"
+)]
 fn collect_document_edges(
     context: &Context,
     resolution: ResolutionContext<'_>,
@@ -1357,10 +1360,6 @@ struct ResolutionContext<'a> {
     scope: &'a BTreeSet<String>,
     bundles: &'a BTreeMap<String, (Bundle, String)>,
 }
-#[allow(
-    clippy::needless_pass_by_value,
-    reason = "a small context bundle destructured at the top; call sites build it inline"
-)]
 fn resolve_edge(
     context: ResolutionContext<'_>,
     source: &Node,

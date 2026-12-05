@@ -472,12 +472,15 @@ fn guidance(cli: &Cli, session: &ReadSession, operations: &[&str]) -> Result<()>
             .ok_or_else(|| {
                 OkfError::Internal("guided bundle has no captured display settings".into())
             })?;
-        let mode = cli.guidance.as_deref().unwrap_or(if cli.json {
-            &display.json
-        } else {
-            &display.text
-        });
-        if mode != "off" {
+        let mode = match cli.guidance {
+            Some(mode) => mode,
+            None => crate::cli::GuidanceArg::from_display(if cli.json {
+                &display.json
+            } else {
+                &display.text
+            })?,
+        };
+        if mode != crate::cli::GuidanceArg::Off {
             bundle::print_incidental(context, mode, cli.json, true)?;
         }
     }

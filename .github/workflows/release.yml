@@ -14,6 +14,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Checks the `unsafe` libyaml token scanner under Miri. Separate from `validate` so a
+  # nightly toolchain regression cannot block publication.
+  miri:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: rustup toolchain install nightly --profile minimal --component miri
+      - run: cargo +nightly miri test --locked -p okf-core --lib ports::structured
+
   validate:
     runs-on: ubuntu-24.04
     outputs:
@@ -25,6 +34,7 @@ jobs:
       - run: python3 scripts/release.py validate
       - run: python3 -m unittest discover -s scripts/tests -v
       - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - run: cargo test --workspace --locked
       - run: cargo test --workspace --locked --features okf-cli/url-sources
       - run: cargo xtask skills

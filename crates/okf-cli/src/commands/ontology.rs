@@ -471,7 +471,7 @@ fn put_declaration(
     map.entry(Value::String(section.into()))
         .or_insert_with(|| Value::Mapping(Mapping::new()))
         .as_mapping_mut()
-        .expect("invariant: section entry is a mapping")
+        .ok_or_else(|| OkfError::Usage(format!("{section} must be a YAML mapping")))?
         .insert(Value::String(key.into()), value);
     Ok(())
 }
@@ -490,8 +490,11 @@ fn read_definition(reader: &mut InputReader, input: &str) -> Result<Value> {
     parse_yaml(&reader.read(&normalized)?)
 }
 
-#[allow(clippy::too_many_arguments)]
-#[allow(
+#[expect(
+    clippy::too_many_arguments,
+    reason = "every ontology edit command forwards its own operation, baseline and output flags"
+)]
+#[expect(
     clippy::needless_pass_by_value,
     reason = "owned values are handed over by every call site"
 )]

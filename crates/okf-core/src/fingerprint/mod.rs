@@ -273,7 +273,7 @@ pub fn fingerprint_bundle_resource(
                 "logical URI and bundle_ref disagree".into(),
             ));
         }
-        if declared.get("snapshot").is_some() {
+        if let Some(expected) = declared.get("snapshot") {
             // An explicit historical requirement must not be refreshed from whatever
             // happens to be locally available. Snapshot satisfaction is checked below.
             let entry = context
@@ -281,7 +281,6 @@ pub fn fingerprint_bundle_resource(
                 .as_ref()
                 .and_then(|c| c.entries.get(&reference.bundle))
                 .ok_or_else(|| OkfError::Usage("unknown bundle ID".into()))?;
-            let expected = declared.get("snapshot").unwrap();
             if let Some(commit) = expected.get("commit").and_then(yaml_serde::Value::as_str) {
                 let actual = if let Some(origin) = crate::bundle::remote::origin(&entry.root)? {
                     origin.commit

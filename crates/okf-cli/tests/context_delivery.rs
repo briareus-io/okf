@@ -681,6 +681,29 @@ workflows:
             expected
         );
     }
+    // Removing emptied saved queries keeps the established settings key order (the last
+    // group takes the vacated slot), so compact output stays byte-stable.
+    let emptied = rows(&run(
+        root,
+        &[
+            "bundle",
+            "context",
+            ".",
+            "--workflow",
+            "log",
+            "--settings-detail",
+            "compact",
+            "--json",
+        ],
+    ));
+    assert_eq!(
+        record(&emptied, "bundle-context")["effective_settings"]["settings"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .collect::<Vec<_>>(),
+        ["formatting", "facets", "write_policy"]
+    );
     let full = rows(&run(
         root,
         &[base.as_slice(), &["--workflow", "prune", "--json"]].concat(),
@@ -1051,4 +1074,46 @@ guidance:
             serde_json::json!({"kind":"guidance","id":"$global"})
         );
     }
+}
+
+#[test]
+fn unavailable_registered_primary_is_attributed_before_context_delivery() {
+    let dir = tempfile::tempdir().unwrap();
+    write(dir.path(), "a/note.md", "A note");
+    write(
+        dir.path(),
+        "catalog.yaml",
+        "catalog_version: 2\nbundles:\n  example.a: {location: {type: directory, path: a}}\n  example.b: {location: {type: directory, path: b}}\n",
+    );
+    let args = [
+        "--catalog",
+        "catalog.yaml",
+        "--bundle-id",
+        "example.b",
+        "--scope-bundle",
+        "example.a",
+        "bundle",
+        "context",
+        "--operation",
+        "search",
+    ];
+    let out = run(dir.path(), &args);
+    assert_eq!(out.status.code(), Some(3));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("primary bundle example.b"));
+    let mut args = args.to_vec();
+    args.push("--json");
+    let out = run(dir.path(), &args);
+    assert_eq!(out.status.code(), Some(3));
+    let records: Vec<Value> = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let scope = record(&records, "context-scope");
+    assert_eq!(scope["unavailable"], serde_json::json!(["example.b"]));
+    assert_eq!(
+        scope["requested"],
+        serde_json::json!(["example.a", "example.b"])
+    );
+    assert_eq!(scope["examined"], serde_json::json!([]));
+    assert_eq!(scope["complete"], false);
 }

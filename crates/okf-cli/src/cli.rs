@@ -33,8 +33,8 @@ pub struct Cli {
     #[arg(long, global = true)]
     pub catalog: Option<String>,
     /// Incidental guidance delivery; explicit context requests always return selected instructions.
-    #[arg(long, global = true, value_parser = ["full", "summary", "off"])]
-    pub guidance: Option<String>,
+    #[arg(long, global = true, value_enum)]
+    pub guidance: Option<GuidanceArg>,
     /// Check a previously loaded context token before execution (repeat per scoped bundle; @file supported).
     #[arg(long, global = true)]
     pub context: Vec<String>,
@@ -265,11 +265,11 @@ pub struct BundleContextArgs {
     #[arg(long, conflicts_with_all = ["operation", "workflow", "rule", "token", "check_token"])]
     pub all: bool,
     /// Render concise guidance, workflow resources, outputs, and saved queries. Conflicts with --json, --settings-detail, and --check-token.
-    #[arg(long, value_parser = ["agent"], conflicts_with_all = ["json", "settings_detail", "check_token"])]
-    pub format: Option<String>,
+    #[arg(long, value_enum, conflicts_with_all = ["json", "settings_detail", "check_token"])]
+    pub format: Option<BundleFormatArg>,
     /// Settings projection; full preserves the complete JSON contract, compact shows relevant values.
-    #[arg(long, default_value = "full", value_parser = ["full", "compact"])]
-    pub settings_detail: String,
+    #[arg(long, value_enum, default_value = "full")]
+    pub settings_detail: SettingsDetailArg,
     /// Show delivered instruction bytes per section and totals (not estimated tokens).
     #[arg(long)]
     pub stats: bool,
@@ -314,8 +314,8 @@ pub struct ValidateArgs {
     /// Path to the bundle directory. Omit to use the selected bundle.
     pub bundle: Option<String>,
     /// Core preserves OKF v0.2 file boundaries; bundle excludes the support namespace.
-    #[arg(long, default_value="core", value_parser=["core", "bundle"])]
-    pub profile: String,
+    #[arg(long, value_enum, default_value = "core")]
+    pub profile: ValidationProfileArg,
 }
 #[derive(Debug, Args, Clone, Default)]
 pub struct EdgeFilterArgs {
@@ -700,12 +700,8 @@ pub struct GraphArgs {
     #[arg(long, value_enum, default_value = "mermaid")]
     pub format: GraphFormatArg,
     /// Follow links to their targets (outgoing), back to their sources (incoming), or in both directions (both).
-    #[arg(
-        long,
-        value_parser = ["outgoing", "incoming", "both"],
-        default_value = "outgoing"
-    )]
-    pub direction: Option<String>,
+    #[arg(long, value_enum, default_value = "outgoing")]
+    pub direction: GraphDirectionArg,
     /// Stop after this many hops from --root. Use 0 for the root alone or 1 for direct neighbors. Omit for unlimited depth.
     #[arg(long, requires = "concept")]
     pub depth: Option<usize>,
@@ -1025,6 +1021,17 @@ pub struct AddArgs {
     pub require_ontology_gate: bool,
 }
 
+fn parse_replace_operand(value: &str) -> Result<String, String> {
+    // Keep an option such as --dry-run from becoming a missing replacement operand.
+    let option = value.split_once('=').map_or(value, |(name, _)| name);
+    if option == "-h" || option.starts_with("--") && !option.contains(char::is_whitespace) {
+        return Err(format!(
+            "expected replacement text, found option-like value {value:?}"
+        ));
+    }
+    Ok(value.to_owned())
+}
+
 #[derive(Debug, Args)]
 pub struct EditArgs {
     /// Concept id to edit.
@@ -1075,7 +1082,8 @@ pub struct EditArgs {
     #[arg(long = "append-body")]
     pub append_body: Option<String>,
     /// Replace body text, `<old> <new>` (repeatable; defaults to exactly one match).
-    #[arg(long = "replace", num_args = 2, value_names = ["OLD", "NEW"])]
+    #[arg(long = "replace", num_args = 2, value_names = ["OLD", "NEW"],
+          allow_hyphen_values = true, value_parser = parse_replace_operand)]
     pub replace: Vec<String>,
     /// Replace every occurrence matched by `--replace`.
     #[arg(long, requires = "replace")]
@@ -1413,6 +1421,93 @@ pub enum RefreshFailOn {
     Never,
     Skipped,
     Any,
+}
+
+/// Global `--guidance` delivery mode; also the parsed form of a manifest's
+/// `guidance.display` setting.
+#[derive(Debug, Clone, Copy, Eq, PartialEq, ValueEnum)]
+pub enum GuidanceArg {
+    Full,
+    Summary,
+    Off,
+}
+
+impl GuidanceArg {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Full => "full",
+            Self::Summary => "summary",
+            Self::Off => "off",
+        }
+    }
+
+    /// Parse a manifest `guidance.display` value (validated by okf-core on load).
+    pub fn from_display(value: &str) -> okf_core::error::Result<Self> {
+        <Self as ValueEnum>::from_str(value, false).map_err(|_| {
+            okf_core::error::OkfError::Internal(format!("invalid guidance display mode {value:?}"))
+        })
+    }
+}
+
+/// `okf bundle context --format` values.
+#[derive(Debug, Clone, Copy, Eq, PartialEq, ValueEnum)]
+pub enum BundleFormatArg {
+    Agent,
+}
+
+/// `okf bundle context --settings-detail` projection.
+#[derive(Debug, Clone, Copy, Eq, PartialEq, ValueEnum)]
+pub enum SettingsDetailArg {
+    Full,
+    Compact,
+}
+
+impl SettingsDetailArg {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Full => "full",
+            Self::Compact => "compact",
+        }
+    }
+}
+
+/// `okf validate --profile` values.
+#[derive(Debug, Clone, Copy, Eq, PartialEq, ValueEnum)]
+pub enum ValidationProfileArg {
+    Core,
+    Bundle,
+}
+
+impl ValidationProfileArg {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Core => "core",
+            Self::Bundle => "bundle",
+        }
+    }
+}
+
+/// `okf graph --direction` values.
+#[derive(Debug, Clone, Copy, Eq, PartialEq, ValueEnum)]
+pub enum GraphDirectionArg {
+    Outgoing,
+    Incoming,
+    Both,
+}
+
+impl GraphDirectionArg {
+    pub fn as_str(self) -> &'static str {
+        self.core().as_str()
+    }
+
+    pub fn core(self) -> okf_core::graph::render::GraphDirection {
+        use okf_core::graph::render::GraphDirection;
+        match self {
+            Self::Outgoing => GraphDirection::Outgoing,
+            Self::Incoming => GraphDirection::Incoming,
+            Self::Both => GraphDirection::Both,
+        }
+    }
 }
 
 /// `okf graph --format` values.

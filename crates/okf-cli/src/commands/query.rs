@@ -390,26 +390,48 @@ pub(super) fn print_cells(
     bundle: Option<&str>,
     version: &str,
 ) -> Result<()> {
+    use serde_json::Value;
+    /// The subset of okf-core's `projection` record that the text table renders.
+    #[derive(serde::Deserialize)]
+    struct Projection {
+        fields: Vec<Cell>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Cell {
+        present: bool,
+        /// Computed (`$`) cells carry `value` (possibly null); selector cells carry occurrences.
+        #[serde(default, deserialize_with = "present_value")]
+        value: Option<Value>,
+        #[serde(default)]
+        occurrences: Vec<Occurrence>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Occurrence {
+        value: Value,
+    }
+    // Distinguish an explicit `"value": null` from an absent key.
+    fn present_value<'de, D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> std::result::Result<Option<Value>, D::Error> {
+        <Value as serde::Deserialize>::deserialize(deserializer).map(Some)
+    }
+
     let record = okf_core::query::metadata::project(concept, fields, bundle, version)?;
-    let cells = record["fields"]
-        .as_array()
-        .expect("invariant: projection record has a fields array")
-        .iter()
+    let projection: Projection = serde_json::from_value(record)
+        .map_err(|e| OkfError::Internal(format!("unexpected projection record: {e}")))?;
+    let cells = projection
+        .fields
+        .into_iter()
         .map(|c| {
-            if c["present"] == false {
+            if !c.present {
                 return "—".into();
             }
-            let values = if let Some(v) = c.get("value") {
-                v.clone()
+            let values = if let Some(v) = c.value {
+                v
             } else {
-                let values: Vec<_> = c["occurrences"]
-                    .as_array()
-                    .expect("invariant: absent-value cell carries occurrences")
-                    .iter()
-                    .map(|o| o["value"].clone())
-                    .collect();
+                let mut values: Vec<_> = c.occurrences.into_iter().map(|o| o.value).collect();
                 if values.len() == 1 {
-                    values[0].clone()
+                    values.swap_remove(0)
                 } else {
                     json!(values)
                 }
@@ -840,11 +862,7 @@ pub fn run_graph(args: &GraphArgs, json_output: bool) -> Result<i32> {
             args.format.as_str()
         ))
     })?;
-    let direction = args
-        .direction
-        .as_deref()
-        .and_then(GraphDirection::parse)
-        .unwrap_or(GraphDirection::Outgoing);
+    let direction = args.direction.core();
     let graph = if super::filters::requested(&args.filters) {
         use okf_core::graph::filter::{Direction, TraversalDirection};
         let (filters, compiled, _) = super::filters::resolve(&root, "graph", &args.filters)?;

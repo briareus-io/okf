@@ -56,7 +56,6 @@ impl InputReader {
 }
 
 /// A complete unified diff for review, including file creation and missing final newlines.
-/// Keeping all lines visible avoids introducing a second dependency for small previews.
 pub fn preview_diff(path: &std::path::Path, before: &str, after: &str) -> String {
     if before == after {
         return String::new();

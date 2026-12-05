@@ -3,7 +3,44 @@ use super::catalog::{Catalog, absolute, load_catalog};
 use super::config::{BundleSelector, Config, find_config, load_config};
 use super::remote::CacheLocation;
 use crate::error::{OkfError, Result};
+use std::cell::RefCell;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+
+/// User-facing environment variable that names the catalog file.
+pub const ENV_CATALOG: &str = "OKF_CATALOG";
+
+thread_local! { static CATALOG_OVERRIDE: RefCell<Option<PathBuf>> = const { RefCell::new(None) }; }
+
+/// Restores the previously installed catalog selector when dropped.
+#[must_use]
+pub struct CatalogOverrideGuard {
+    previous: Option<PathBuf>,
+}
+impl Drop for CatalogOverrideGuard {
+    fn drop(&mut self) {
+        CATALOG_OVERRIDE.with(|slot| *slot.borrow_mut() = self.previous.take());
+    }
+}
+
+/// Install an explicitly selected catalog (for example a CLI `--catalog` flag) for the
+/// current invocation. It takes precedence over [`ENV_CATALOG`] for every reader that uses
+/// [`catalog_selector`] on this thread until the returned guard is dropped. The process
+/// environment is left untouched.
+pub fn install_catalog_override(path: PathBuf) -> CatalogOverrideGuard {
+    CatalogOverrideGuard {
+        previous: CATALOG_OVERRIDE.with(|slot| slot.borrow_mut().replace(path)),
+    }
+}
+
+/// The explicit catalog selector: an installed invocation override, else `$OKF_CATALOG`.
+/// Discovery and configuration fallbacks remain the caller's responsibility.
+pub fn catalog_selector() -> Option<OsString> {
+    CATALOG_OVERRIDE
+        .with(|slot| slot.borrow().clone())
+        .map(PathBuf::into_os_string)
+        .or_else(|| std::env::var_os(ENV_CATALOG))
+}
 
 #[derive(Debug, Clone)]
 pub struct SelectedBundle {
@@ -23,7 +60,7 @@ pub fn resolve_context(
     env: Option<&str>,
     cwd: &Path,
 ) -> Result<Context> {
-    let catalog = std::env::var("OKF_CATALOG").ok();
+    let catalog = catalog_selector().and_then(|s| s.into_string().ok());
     let overrides = std::env::var("OKF_CATALOG_OVERRIDES").ok();
     resolve_context_with(path, id, env, cwd, catalog.as_deref(), overrides.as_deref())
 }
@@ -242,8 +279,9 @@ pub(crate) fn select_context(
     } else if let Some(path) = &config.bundle {
         path_selection(base.join(path))?
     } else if let Some(catalog) = &catalog {
-        if catalog.entries.len() == 1 {
-            id_selection(catalog.entries.keys().next().unwrap())?
+        let mut ids = catalog.entries.keys();
+        if let (Some(only), None) = (ids.next(), ids.next()) {
+            id_selection(only)?
         } else {
             return Err(OkfError::Usage(format!(
                 "select a bundle with --bundle-id or an explicit path; available IDs: {}",

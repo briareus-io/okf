@@ -230,7 +230,10 @@ pub(super) fn report(
     Ok(observed)
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "single call site; the arguments are independent request and output settings"
+)]
 fn saved_queries(
     args: &AffectedArgs,
     context: &Context,

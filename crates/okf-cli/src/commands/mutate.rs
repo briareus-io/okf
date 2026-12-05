@@ -183,6 +183,18 @@ fn check_stdin_consumers<'a>(
     Ok(())
 }
 
+/// Render a unified diff with three context lines around each changed region.
+fn edit_preview_diff(path: &std::path::Path, before: &str, after: &str) -> String {
+    if before == after {
+        return String::new();
+    }
+    let path = path.to_string_lossy();
+    similar::TextDiff::from_lines(before, after)
+        .unified_diff()
+        .header(&path, &path)
+        .to_string()
+}
+
 fn print_preview(
     op: &str,
     id: &str,
@@ -191,7 +203,11 @@ fn print_preview(
     after: &str,
     json: bool,
 ) -> Result<()> {
-    let diff = crate::structured::preview_diff(path, before, after);
+    let diff = if op == "edit" {
+        edit_preview_diff(path, before, after)
+    } else {
+        crate::structured::preview_diff(path, before, after)
+    };
     if json {
         output::print_line(
             &json!({"kind": "change", "op": op, "id": id, "path": path.to_string_lossy(), "dry_run": true, "before": before, "after": after, "diff": diff}),
@@ -338,11 +354,7 @@ fn parse_source_args(args: &[String]) -> Result<Vec<Source>> {
                             yaml_serde::Value::String(value.trim().to_string()),
                         );
                     }
-                    "usage_count" if value.trim().parse::<u64>().is_ok() => {
-                        let count = value
-                            .trim()
-                            .parse::<u64>()
-                            .expect("invariant: guard verified the value parses");
+                    "usage_count" if let Ok(count) = value.trim().parse::<u64>() => {
                         extra.insert(
                             "usage_count".to_string(),
                             yaml_serde::Value::Number(count.into()),

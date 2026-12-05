@@ -584,7 +584,10 @@ pub fn doctor_in_context(
     })
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "positional builder for a DoctorFinding; one argument per field"
+)]
 fn push(
     out: &mut Vec<DoctorFinding>,
     rule: &str,

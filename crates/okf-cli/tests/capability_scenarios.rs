@@ -501,6 +501,43 @@ fn projections_distinguish_missing_null_literal_keys_and_authored_identity() {
     assert_eq!(fields[6]["empty_lists"], 1);
 }
 #[test]
+fn human_projection_cells_render_computed_null_values_and_occurrences() {
+    let d = tempfile::tempdir().unwrap();
+    write(
+        d.path(),
+        "a.md",
+        "---\ntype: Note\nbundle: authored\nnullable: null\ntags: []\nmulti: [x, 2]\n---\n",
+    );
+    let o = run(
+        d.path(),
+        &[
+            "show",
+            "a",
+            "--project",
+            "$id",
+            "--project",
+            "$bundle",
+            "--project",
+            "$version",
+            "--project",
+            "bundle",
+            "--project",
+            "nullable",
+            "--project",
+            "tags[]",
+            "--project",
+            "multi[]",
+            "--project",
+            "missing",
+        ],
+    );
+    assert!(o.status.success());
+    assert_eq!(
+        String::from_utf8(o.stdout).unwrap(),
+        "/a\tnull\tworking-tree\tauthored\tnull\t[]\t[\"x\",2]\t—\n"
+    );
+}
+#[test]
 fn views_preserve_legacy_json_until_explicit_machine_opt_in() {
     let d = structured();
     let root = d.path();

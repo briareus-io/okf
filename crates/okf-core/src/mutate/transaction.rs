@@ -522,7 +522,7 @@ fn commit_with_hook(
     commit_under_lock(root, changes, None, after_publish)
 }
 
-#[allow(
+#[expect(
     clippy::needless_pass_by_value,
     reason = "changes are consumed by the filter below"
 )]

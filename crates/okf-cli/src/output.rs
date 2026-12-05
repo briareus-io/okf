@@ -59,6 +59,7 @@ const TRAILER_RESERVE_BYTES: usize = 64 * 1024;
 
 #[derive(Debug)]
 struct Operation {
+    json: bool,
     publication: &'static str,
     track_publication: bool,
     consistency: &'static str,
@@ -72,9 +73,9 @@ struct Operation {
     commit_reached: Option<Option<bool>>,
 }
 
-/// Start one versioned JSON operation stream after argument parsing succeeds.
+/// Track operation evidence for JSON streams and unversioned text query summaries.
 pub fn begin(command: &str, json: bool, write: bool, revision: bool, version: u8) -> Result<()> {
-    if !json {
+    if !(json || command == "query" && version == 1) {
         return Ok(());
     }
     let matching = if matches!(command, "list" | "search" | "query") {
@@ -98,6 +99,7 @@ pub fn begin(command: &str, json: bool, write: bool, revision: bool, version: u8
             );
     OPERATION.with(|state| {
         *state.borrow_mut() = Some(Operation {
+            json,
             publication: if publication_applicable {
                 "not-published"
             } else {
@@ -121,6 +123,9 @@ pub fn begin(command: &str, json: bool, write: bool, revision: bool, version: u8
             commit_reached: None,
         });
     });
+    if !json {
+        return Ok(());
+    }
     STREAM_BYTES.with(|state| *state.borrow_mut() = (version == 2).then_some(0));
     raw_line(
         &serde_json::json!({"kind":"operation-start","schema_version":1,"command":command,"stream_version":version}),
@@ -243,6 +248,15 @@ pub fn complete(exit_code: i32) -> Result<()> {
     } else {
         "ok"
     };
+    if !op.json {
+        if partial && exit_code == 0 {
+            print_text_line(format_args!(
+                "outcome: {outcome}; reasons: {}",
+                op.reasons.join(", ")
+            ))?;
+        }
+        return Ok(());
+    }
     let mut record = serde_json::json!({
         "kind":"operation-complete","schema_version":1,"outcome":outcome,"exit_code":exit_code,
         "publication":op.publication,

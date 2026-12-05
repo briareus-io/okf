@@ -476,7 +476,7 @@ pub(crate) fn prepare_primary_revision_with(
 
 /// Resolve selected snapshots without consulting a cached upstream repository's config.
 /// `examined_ids` is the explicit consumer scope, not all registered bundles.
-#[allow(
+#[expect(
     clippy::needless_pass_by_value,
     reason = "public API takes the selection by value"
 )]
@@ -592,8 +592,10 @@ fn prepare_impl(
             .map(|c| c.path.as_path())
             .or(current.config_path.as_deref())
             .unwrap_or(&current.primary.root);
-        let base = if anchor.is_file() {
-            anchor.parent().unwrap()
+        let base = if anchor.is_file()
+            && let Some(parent) = anchor.parent()
+        {
+            parent
         } else {
             anchor
         };

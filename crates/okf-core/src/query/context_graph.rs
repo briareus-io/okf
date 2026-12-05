@@ -1582,7 +1582,10 @@ fn occurrence(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "single call site; the arguments are independent parts of one source mapping"
+)]
 fn mapped_source(
     session: &ReadSession,
     entries: &BTreeMap<String, CatalogEntry>,

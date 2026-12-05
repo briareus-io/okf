@@ -188,7 +188,9 @@ impl SelectionReceipt {
         let env_bundle = std::env::var(super::resolve::ENV_BUNDLE)
             .ok()
             .filter(|s| !s.is_empty());
-        let env_catalog = std::env::var("OKF_CATALOG").ok().filter(|s| !s.is_empty());
+        let env_catalog = context::catalog_selector()
+            .and_then(|s| s.into_string().ok())
+            .filter(|s| !s.is_empty());
         let env_overrides = std::env::var("OKF_CATALOG_OVERRIDES")
             .ok()
             .filter(|s| !s.is_empty());
@@ -280,7 +282,7 @@ impl SelectionReceipt {
             let value = if name == "OKF_CATALOG" {
                 catalog
                     .map(std::ffi::OsStr::to_owned)
-                    .or_else(|| std::env::var_os(name))
+                    .or_else(context::catalog_selector)
             } else {
                 std::env::var_os(name)
             };

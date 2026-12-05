@@ -1,6 +1,7 @@
 //! Catalog selection and scoped query dispatch; ordinary artifact operations stay confined.
 use crate::cli::{
-    ArtifactCmd, ChangeSetCmd, Cli, Command, ComputationCmd, OntFieldTypeCmd, OntologyCmd,
+    ArtifactCmd, ChangeSetCmd, Cli, Command, ComputationCmd, GraphDirectionArg, GraphFormatArg,
+    OntFieldTypeCmd, OntologyCmd,
 };
 use crate::output;
 use okf_core::bundle::{
@@ -160,9 +161,14 @@ fn scope_text(scope: &okf_core::graph::catalog::Scope) -> String {
         scope.unavailable.join(",")
     )
 }
-pub fn catalog_path() -> Result<PathBuf> {
+/// Resolve the catalog file: explicit `--catalog`, then `$OKF_CATALOG`, then discovery,
+/// then the legacy `okf.toml` `catalog` key.
+pub fn catalog_path(explicit: Option<&str>) -> Result<PathBuf> {
     let cwd = std::env::current_dir()?;
-    if let Some(path) = std::env::var_os("OKF_CATALOG") {
+    if let Some(path) = explicit
+        .map(std::ffi::OsString::from)
+        .or_else(|| std::env::var_os(okf_core::bundle::context::ENV_CATALOG))
+    {
         return Ok(cwd.join(path));
     }
     if let Some(path) = okf_core::bundle::catalog::discover(&cwd) {
@@ -178,8 +184,8 @@ pub fn catalog_path() -> Result<PathBuf> {
         "no catalog found; use --catalog or create okf-catalog.yaml".into(),
     ))
 }
-pub fn run_catalog(json_output: bool) -> Result<i32> {
-    let path = catalog_path()?;
+pub fn run_catalog(explicit_catalog: Option<&str>, json_output: bool) -> Result<i32> {
+    let path = catalog_path(explicit_catalog)?;
     let overrides = std::env::var_os("OKF_CATALOG_OVERRIDES")
         .map(PathBuf::from)
         .or_else(|| {
@@ -225,7 +231,7 @@ pub fn run_catalog(json_output: bool) -> Result<i32> {
 pub fn run_catalog_command(args: &crate::cli::CatalogArgs, cli: &Cli) -> Result<i32> {
     use crate::cli::CatalogCmd;
     let Some(command) = &args.command else {
-        return run_catalog(cli.json);
+        return run_catalog(cli.catalog.as_deref(), cli.json);
     };
     if cli.revision.is_some() || cli.workspace_revision.is_some() || !cli.bundle_revision.is_empty()
     {
@@ -233,7 +239,7 @@ pub fn run_catalog_command(args: &crate::cli::CatalogArgs, cli: &Cli) -> Result<
             "catalog lifecycle commands do not accept historical selectors".into(),
         ));
     }
-    let path = catalog_path()?;
+    let path = catalog_path(cli.catalog.as_deref())?;
     match command {
         CatalogCmd::Sync(a) => {
             if !cli.scope_bundle.is_empty() || cli.catalog_scope {
@@ -484,12 +490,7 @@ pub fn prepare(
             }
         }
         for member in &guidance_scope.examined {
-            super::bundle::incidental(
-                &member.root,
-                &command_name,
-                cli.json,
-                cli.guidance.as_deref(),
-            )?;
+            super::bundle::incidental(&member.root, &command_name, cli.json, cli.guidance)?;
         }
     }
     if cli.bundle_id.is_some() || context.catalog.is_some() {
@@ -810,7 +811,7 @@ fn filter_scoped(cli: &mut Cli, context: &Context, graph: &CatalogGraph) -> Resu
             delivery_complete = a.offset == 0 && matched.len() == count;
         }
         Command::Graph(a) => {
-            let direction = a.direction.as_deref().unwrap_or("outgoing");
+            let direction = a.direction;
             if let Some(anchor) = &a.concept {
                 let start = graph.target(context, anchor);
                 let mut seen = BTreeSet::from([start.clone()]);
@@ -821,9 +822,10 @@ fn filter_scoped(cli: &mut Cli, context: &Context, graph: &CatalogGraph) -> Resu
                         continue;
                     }
                     for (i, edge) in graph.edges.iter().enumerate() {
-                        let incoming =
-                            edge.target.as_ref() == Some(&node) && direction != "outgoing";
-                        let outgoing = edge.source == node && direction != "incoming";
+                        let incoming = edge.target.as_ref() == Some(&node)
+                            && direction != GraphDirectionArg::Outgoing;
+                        let outgoing =
+                            edge.source == node && direction != GraphDirectionArg::Incoming;
                         if !incoming && !outgoing {
                             continue;
                         }
@@ -851,7 +853,7 @@ fn filter_scoped(cli: &mut Cli, context: &Context, graph: &CatalogGraph) -> Resu
                     .map(|i| graph.edges[i].clone())
                     .collect();
             } else {
-                if direction == "both" && filters.needs_related() {
+                if direction == GraphDirectionArg::Both && filters.needs_related() {
                     return Err(OkfError::Usage(
                         "graph --direction both with related metadata filters requires --root"
                             .into(),
@@ -859,7 +861,7 @@ fn filter_scoped(cli: &mut Cli, context: &Context, graph: &CatalogGraph) -> Resu
                 }
                 for edge in &graph.edges {
                     examined += 1;
-                    if evaluate(edge, direction == "incoming")? {
+                    if evaluate(edge, direction == GraphDirectionArg::Incoming)? {
                         matched.push(edge.clone());
                     }
                 }
@@ -999,11 +1001,7 @@ fn run_scoped(cli: &Cli, context: &Context, graph: &CatalogGraph) -> Result<i32>
         }
         Command::Graph(a) => {
             let selected = a.concept.as_ref().map(|s| {
-                graph.neighborhood(
-                    &graph.target(context, s),
-                    a.direction.as_deref().unwrap_or("outgoing"),
-                    a.depth,
-                )
+                graph.neighborhood(&graph.target(context, s), a.direction.as_str(), a.depth)
             });
             let edges = graph.edges.iter().filter(|e| {
                 selected.as_ref().is_none_or(|n| {
@@ -1038,15 +1036,14 @@ fn run_scoped(cli: &Cli, context: &Context, graph: &CatalogGraph) -> Result<i32>
                     .enumerate()
                     .map(|(i, n)| (n.key(), i))
                     .collect::<std::collections::BTreeMap<_, _>>();
-                match a.format.as_str() {
-                    "dot" => {
+                match a.format {
+                    GraphFormatArg::Dot => {
                         content.push_str("digraph okf {\n");
                         for (i, node) in nodes.iter().enumerate() {
                             let _ = writeln!(
                                 content,
                                 "  n{i} [label={}];",
-                                serde_json::to_string(&node.key())
-                                    .expect("invariant: strings serialize to JSON")
+                                serde_json::Value::String(node.key())
                             );
                         }
                         for edge in edges {
@@ -1057,14 +1054,13 @@ fn run_scoped(cli: &Cli, context: &Context, graph: &CatalogGraph) -> Result<i32>
                                 let _ = writeln!(
                                     content,
                                     "  n{i} -> n{j} [label={}];",
-                                    serde_json::to_string(&edge.status)
-                                        .expect("invariant: strings serialize to JSON")
+                                    serde_json::Value::String(edge.status.as_str().into())
                                 );
                             }
                         }
                         content.push_str("}\n");
                     }
-                    "graphml" => {
+                    GraphFormatArg::Graphml => {
                         content.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<graphml xmlns=\"http://graphml.graphdrawing.org/xmlns\"><key id=\"label\" for=\"node\" attr.name=\"label\" attr.type=\"string\"/><graph edgedefault=\"directed\">\n");
                         for (i, node) in nodes.iter().enumerate() {
                             let _ = writeln!(
@@ -1086,7 +1082,7 @@ fn run_scoped(cli: &Cli, context: &Context, graph: &CatalogGraph) -> Result<i32>
                         }
                         content.push_str("</graph></graphml>\n");
                     }
-                    _ => {
+                    GraphFormatArg::Mermaid => {
                         content.push_str("graph TD\n");
                         for (i, node) in nodes.iter().enumerate() {
                             let _ = writeln!(

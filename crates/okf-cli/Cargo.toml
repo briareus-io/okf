@@ -18,6 +18,7 @@ serde_json = { workspace = true, features = ["raw_value"] }
 yaml_serde.workspace = true
 indexmap.workspace = true
 tempfile.workspace = true
+similar = "2.7"
 
 [dev-dependencies]
 shlex = "2"

@@ -70,6 +70,44 @@ fn add_body_and_edit_replace_and_rename_section() {
 }
 
 #[test]
+fn replace_accepts_markdown_bullets_and_preserves_trailing_flags() {
+    let dir = tempfile::tempdir().unwrap();
+    let bundle = dir.path().to_str().unwrap();
+    let note = dir.path().join("steps.md");
+    let before = "---\ntype: Note\ntitle: Steps\n---\n# Steps\n\n- chop\n- boil\n";
+    std::fs::write(&note, before).unwrap();
+
+    okf()
+        .args(["edit", "steps", bundle, "--replace", "- chop", "--dry-run"])
+        .assert()
+        .failure();
+    assert_eq!(std::fs::read_to_string(&note).unwrap(), before);
+
+    okf()
+        .args([
+            "edit",
+            "steps",
+            bundle,
+            "--replace",
+            "- chop",
+            "- dice",
+            "--dry-run",
+        ])
+        .assert()
+        .success();
+    assert_eq!(std::fs::read_to_string(&note).unwrap(), before);
+
+    okf()
+        .args(["edit", "steps", bundle, "--replace", "- chop", "- dice"])
+        .assert()
+        .success();
+    assert_eq!(
+        std::fs::read_to_string(note).unwrap(),
+        before.replace("- chop", "- dice")
+    );
+}
+
+#[test]
 fn replace_requires_a_match_and_exactly_one_by_default() {
     let dir = tempfile::tempdir().unwrap();
     let bundle = dir.path().to_str().unwrap();

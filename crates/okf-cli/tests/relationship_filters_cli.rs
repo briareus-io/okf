@@ -182,6 +182,19 @@ settings:
         limited.last().unwrap()["completeness"]["examination"],
         "complete"
     );
+    Command::cargo_bin("okf")
+        .unwrap()
+        .env("OKF_BUNDLE", d.path())
+        .current_dir(d.path())
+        .args(["query", "notes", "--body", "--limit", "1"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(
+            "matching complete: true; delivered 1 of 2",
+        ))
+        .stdout(predicate::str::contains(
+            "outcome: partial; reasons: pagination",
+        ));
     let projected = rows(&["query", "notes", "--limit", "1"]);
     assert_eq!(
         projected
@@ -277,6 +290,26 @@ settings:
     assert_eq!(left["strategy"], "outgoing");
     assert_eq!(left["examination"]["examined_documents"], 4);
     assert_eq!(left["unresolved"], 1);
+    Command::cargo_bin("okf")
+        .unwrap()
+        .current_dir(d.path())
+        .args([
+            "query",
+            "chain",
+            "defect",
+            "--catalog",
+            cat.to_str().unwrap(),
+            "--bundle-id",
+            "test.bundle",
+            "--full-scan",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("matching complete: false"))
+        .stdout(predicate::str::contains("unresolved endpoints: 1"))
+        .stdout(predicate::str::contains(
+            "outcome: partial; reasons: unresolved-endpoint",
+        ));
     for key in [
         "stages",
         "unresolved",

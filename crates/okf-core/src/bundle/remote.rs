@@ -430,26 +430,40 @@ pub fn registrations(catalog: &Path) -> Result<BTreeMap<String, GitRegistration>
     }
     Ok(result)
 }
+/// Read and validate the catalog lock, which must exist.
 fn checked_lock(
     catalog: &Path,
     declarations: &BTreeMap<String, GitRegistration>,
-    required: bool,
+) -> Result<LockFile> {
+    let path = lock_path(catalog);
+    let bytes = std::fs::read(&path).map_err(|e| {
+        environment(format!(
+            "cannot read {}: {e}; plan and apply the initial dependency lock",
+            path.display()
+        ))
+    })?;
+    parse_lock(&bytes, declarations)
+}
+/// Like [`checked_lock`], but a missing lock is `None` rather than an error.
+fn checked_lock_if_present(
+    catalog: &Path,
+    declarations: &BTreeMap<String, GitRegistration>,
 ) -> Result<Option<LockFile>> {
     let path = lock_path(catalog);
-    let bytes = match std::fs::read(&path) {
-        Ok(b) => b,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound && !required => return Ok(None),
-        Err(e) => {
-            return Err(environment(format!(
-                "cannot read {}: {e}; plan and apply the initial dependency lock",
-                path.display()
-            )));
-        }
-    };
-    let mut lock: LockFile = yaml(&bytes, "catalog lock")?;
+    match std::fs::read(&path) {
+        Ok(bytes) => parse_lock(&bytes, declarations).map(Some),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(environment(format!(
+            "cannot read {}: {e}; plan and apply the initial dependency lock",
+            path.display()
+        ))),
+    }
+}
+fn parse_lock(bytes: &[u8], declarations: &BTreeMap<String, GitRegistration>) -> Result<LockFile> {
+    let mut lock: LockFile = yaml(bytes, "catalog lock")?;
     normalize_lock(&mut lock);
     validate_lock(&lock, declarations)?;
-    Ok(Some(lock))
+    Ok(lock)
 }
 /// Commit IDs compare equal to Git's (lowercase) output only after normalisation.
 fn normalize_lock(lock: &mut LockFile) {
@@ -1051,7 +1065,7 @@ fn resolve_registration_impl(
     let decl = declarations
         .get(id)
         .ok_or_else(|| usage(format!("unknown Git registration {id}")))?;
-    let lock = checked_lock(catalog, &declarations, false)?;
+    let lock = checked_lock_if_present(catalog, &declarations)?;
     let mut origin = RemoteOrigin {
         url: decl.url.clone(),
         commit: None,
@@ -1119,7 +1133,7 @@ fn resolve_registration_impl(
 }
 pub fn sync(catalog: &Path, id: Option<&str>, check: bool) -> Result<SyncReport> {
     let declarations = registrations(catalog)?;
-    let lock = checked_lock(catalog, &declarations, true)?.unwrap();
+    let lock = checked_lock(catalog, &declarations)?;
     let ids = selected(&declarations, id)?;
     let mut bundles = BTreeMap::new();
     let mut done = BTreeSet::new();
@@ -1499,7 +1513,11 @@ pub fn apply_plan(
         report_path: report_path.clone(),
     };
     ensure_writable(&report_path)?;
-    private_dir(report_path.parent().unwrap())?;
+    private_dir(
+        report_path
+            .parent()
+            .expect("invariant: report path is joined under the cache root"),
+    )?;
     if report_path.exists() {
         return Err(usage(
             "acceptance report already exists; inspect previous acceptance before retrying",
@@ -1547,7 +1565,7 @@ pub fn ensure_writable(path: &Path) -> Result<()> {
         return result;
     }
     let cwd = std::env::current_dir()?;
-    let catalog = std::env::var_os("OKF_CATALOG")
+    let catalog = super::context::catalog_selector()
         .map(PathBuf::from)
         .or_else(|| {
             cwd.ancestors()
@@ -1626,7 +1644,7 @@ pub(crate) fn ensure_unmanaged_writable(path: &Path) -> Result<()> {
 /// Validate a user-owned checkout without resetting, cleaning, or fetching it.
 pub fn validate_override(catalog: &Path, id: &str, root: &Path) -> Result<()> {
     let declarations = registrations(catalog)?;
-    let lock = checked_lock(catalog, &declarations, true)?.unwrap();
+    let lock = checked_lock(catalog, &declarations)?;
     let decl = declarations
         .get(id)
         .ok_or_else(|| usage("override is not a Git registration"))?;
@@ -2550,7 +2568,7 @@ pub struct RecoveryReport {
 /// Explicit offline recovery preserves damaged snapshots for inspection. Never touches overrides.
 pub fn recover_cache(catalog: &Path, id: Option<&str>) -> Result<RecoveryReport> {
     let declarations = registrations(catalog)?;
-    let lock = checked_lock(catalog, &declarations, true)?.unwrap();
+    let lock = checked_lock(catalog, &declarations)?;
     let ids = selected(&declarations, id)?;
     let mut done = BTreeSet::new();
     let mut quarantined = Vec::new();
@@ -2572,7 +2590,11 @@ pub fn recover_cache(catalog: &Path, id: Option<&str>) -> Result<RecoveryReport>
                 std::process::id(),
                 SERIAL.fetch_add(1, Ordering::Relaxed)
             ));
-            private_dir(target.parent().unwrap())?;
+            private_dir(
+                target
+                    .parent()
+                    .expect("invariant: quarantine path is joined under the cache root"),
+            )?;
             std::fs::rename(&dest, &target)?;
             quarantined.push(target);
         }

@@ -85,10 +85,9 @@ pub fn run(
             .filter(|(_, v)| v == &node.version)
             .and_then(|(b, _)| b.get(&node.id))
     };
-    let examination = graph
-        .examination
-        .as_ref()
-        .expect("bounded graph provides examination");
+    let examination = graph.examination.as_ref().ok_or_else(|| {
+        OkfError::Internal("bounded catalog graph has no examination record".into())
+    })?;
     let mut stages = Vec::new();
     let mut nodes: BTreeSet<Node> = match (&query.from, &args.concept) {
         (SavedStart::Concept(_), Some(id)) => {
@@ -102,7 +101,10 @@ pub fn run(
             BTreeSet::from([node])
         }
         (SavedStart::List { list: start } | SavedStart::Search { search: start }, None) => {
-            let preset = settings.query_presets[&start.preset]
+            let preset = settings
+                .query_presets
+                .get(&start.preset)
+                .ok_or_else(|| OkfError::Usage(format!("unknown query preset {:?}", start.preset)))?
                 .query
                 .clone()
                 .unwrap_or_default();
@@ -187,7 +189,10 @@ fn accept_edge(
                     EdgeStatus::Resolved | EdgeStatus::UncheckedEquivalence
                 ) =>
         {
-            next.insert(end.expect("loaded endpoint has identity").clone());
+            // A loaded endpoint is always looked up through its node identity.
+            if let Some(end) = end {
+                next.insert(end.clone());
+            }
         }
         _ if edge.resource_kind.is_none() => *unresolved += 1,
         _ => {}
@@ -386,17 +391,24 @@ fn finish(
         .skip(args.offset.unwrap_or(0))
         .take(args.limit.unwrap_or(usize::MAX))
     {
-        let c = bundles[&node.bundle]
-            .0
-            .get(&node.id)
-            .expect("matched concept belongs to loaded scope");
+        let c = bundles
+            .get(&node.bundle)
+            .and_then(|(bundle, _)| bundle.get(&node.id))
+            .ok_or_else(|| {
+                OkfError::Internal(format!(
+                    "matched concept {} is outside the loaded scope",
+                    node.key()
+                ))
+            })?;
         if !json_output {
             output::print_text_line(format_args!("{}", node.key()))?;
         }
+        let mut section_found = false;
         let mut record = if let Some(path) = &args.section {
             match output::section_record(c, &path.0) {
                 Ok(section) => {
                     output::mark_partial("content", "section-only");
+                    section_found = true;
                     section
                 }
                 Err(OkfError::Usage(message)) => {
@@ -433,7 +445,7 @@ fn finish(
         } else if args.outline {
             output::print_concept_outline(c, false)?;
         } else if args.section.is_some() {
-            if record["kind"] == "section" {
+            if section_found {
                 output::print_section(&record, false)?;
             }
         } else if !projection.is_empty() {
@@ -462,8 +474,9 @@ fn finish(
             &json!({"kind":"saved-query-summary","name":args.name,"strategy":strategy,"stages":stages,"examination":examination,"unresolved":unresolved,"matching_complete":complete,"observed_matches":total,"delivery_complete":delivered==total&&problems==0,"section_errors":problems}),
         )?;
     } else {
+        let delivered_matches = delivered - problems;
         output::print_text_line(format_args!(
-            "matched {total} concepts; matching complete: {complete}; section errors: {problems}"
+            "matched {total} concepts; matching complete: {complete}; delivered {delivered_matches} of {total}; unresolved endpoints: {unresolved}; section errors: {problems}"
         ))?;
     }
     Ok(0)
