@@ -70,3 +70,16 @@ shows how to add the optional manifest and support resources.
 
 [Create a first bundle](../getting-started/first-bundle.md) or inspect this manual through
 [browse](../commands/browse.md), [show](../commands/show.md), and [artifact show](../commands/artifact-show.md).
+
+## Share selected knowledge with another bundle
+
+A cross-bundle link points readers to the original concept. A [transfer](../guides/transfer-between-bundles.md)
+preserves that original and creates or updates a concept in the receiving bundle with its own identity, audience and
+ontology. For example, the source can keep a private project update while the destination
+contains only an approved status report. Readers of the report need access to any linked
+evidence they want to inspect.
+
+An agent can do this once or repeat a process from bundle guidance. For CLI-managed reports,
+an optional [transfer specification](../reference/transfers.md) describes which concepts
+to select and how to transform them. The CLI keeps a separate ledger to detect changes.
+Neither artifact changes OKF conformance.

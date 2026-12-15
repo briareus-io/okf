@@ -11,3 +11,4 @@ Each decision explains the choice, its consequences, and the conditions that wou
 - [Explicit structured mutation inputs](structured-authoring.md) — YAML assignments, object paths and concrete patches extend authoring while preserving literal scalar flags.
 - [Declared structured metadata interpretation](structured-metadata.md) — Nested constraints and semantic references remain optional local interpretation rather than OKF conformance.
 - [Separate conformance from local quality policy](validate-vs-lint.md) — Keep valid OKF portable across different local modeling choices.
+- [Preserve sources and declare transfer direction once](transfer-direction.md) — Use one mapping for push, pull and publish.

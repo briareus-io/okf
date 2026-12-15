@@ -29,7 +29,7 @@ Commands in the same row accept the same global options.
 | <a id="options-for-init"></a>`init` | `--bundle-id`, `--catalog`, `--guidance`, `--json` |
 | <a id="options-for-changeset-recover"></a>`changeset recover` | `--bundle-id`, `--catalog`, `--guidance`, `--json`, `--selection` |
 | <a id="options-for-bundle-select"></a>`bundle select`, <a id="options-for-catalog-sync"></a>`catalog sync` | `--bundle-id`, `--catalog`, `--json` |
-| <a id="options-for-catalog"></a>`catalog` | `--catalog`, `--json` |
+| <a id="options-for-catalog"></a>`catalog`, <a id="options-for-transfer-apply"></a>`transfer apply`, <a id="options-for-transfer-plan"></a>`transfer plan`, <a id="options-for-transfer-recover"></a>`transfer recover`, <a id="options-for-transfer-status"></a>`transfer status`, <a id="options-for-transfer-validate"></a>`transfer validate` | `--catalog`, `--json` |
 | <a id="options-for-learn-disable"></a>`learn disable`, <a id="options-for-learn-draft"></a>`learn draft`, <a id="options-for-learn-enable"></a>`learn enable`, <a id="options-for-learn-export"></a>`learn export`, <a id="options-for-learn-purge"></a>`learn purge`, <a id="options-for-learn-report"></a>`learn report`, <a id="options-for-learn-status"></a>`learn status`, <a id="options-for-render"></a>`render`, <a id="options-for-schema"></a>`schema`, <a id="options-for-source-scan"></a>`source-scan`, <a id="options-for-version"></a>`version` | `--json` |
 
 [Bundle selection, scope, and completion](bundle-context.md)

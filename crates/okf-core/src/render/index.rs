@@ -350,19 +350,16 @@ mod tests {
         }
     }
 
-    fn temp_copy() -> PathBuf {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let dir = std::env::temp_dir().join(format!("okf-index-test-{nanos}"));
-        copy_tree(&sample_root(), &dir);
+    fn temp_copy() -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        copy_tree(&sample_root(), dir.path());
         dir
     }
 
     #[test]
     fn write_is_idempotent_and_preserves_root_frontmatter() {
-        let root = temp_copy();
+        let dir = temp_copy();
+        let root = dir.path();
 
         // Give the root index frontmatter that must survive regeneration (spec allows
         // `okf_version` on the root index only).
@@ -372,7 +369,7 @@ mod tests {
         )
         .unwrap();
 
-        let bundle = load_bundle(&root).unwrap();
+        let bundle = load_bundle(root).unwrap();
         let written = write_indexes(&bundle).unwrap();
         assert_eq!(written.len(), 5);
 
@@ -393,7 +390,7 @@ mod tests {
             .iter()
             .map(|p| std::fs::read_to_string(p).unwrap())
             .collect();
-        let bundle2 = load_bundle(&root).unwrap();
+        let bundle2 = load_bundle(root).unwrap();
         let second_write = write_indexes(&bundle2).unwrap();
         let after: Vec<String> = written
             .iter()
@@ -407,46 +404,44 @@ mod tests {
             second_write.is_empty(),
             "unchanged indexes must not be rewritten"
         );
-
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
     fn write_does_not_touch_concept_files() {
-        let root = temp_copy();
+        let dir = temp_copy();
+        let root = dir.path();
         let before = std::fs::read_to_string(root.join("tables/customers.md")).unwrap();
-        let bundle = load_bundle(&root).unwrap();
+        let bundle = load_bundle(root).unwrap();
         write_indexes(&bundle).unwrap();
         let after = std::fs::read_to_string(root.join("tables/customers.md")).unwrap();
         assert_eq!(before, after, "concept files must be left untouched");
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
     fn write_removes_frontmatter_from_nested_indexes() {
-        let root = temp_copy();
+        let dir = temp_copy();
+        let root = dir.path();
         std::fs::write(
             root.join("tables/index.md"),
             "---\nokf_version: \"0.2\"\n---\nold body\n",
         )
         .unwrap();
-        let bundle = load_bundle(&root).unwrap();
+        let bundle = load_bundle(root).unwrap();
         write_indexes(&bundle).unwrap();
         let nested = std::fs::read_to_string(root.join("tables/index.md")).unwrap();
         assert!(!nested.starts_with("---"));
         assert!(nested.contains("[Customers](customers.md)"));
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
     fn write_discards_non_version_root_frontmatter() {
-        let root = temp_copy();
+        let dir = temp_copy();
+        let root = dir.path();
         std::fs::write(root.join("index.md"), "---\ntitle: Home\n---\nold body\n").unwrap();
-        let bundle = load_bundle(&root).unwrap();
+        let bundle = load_bundle(root).unwrap();
         write_indexes(&bundle).unwrap();
         let index = std::fs::read_to_string(root.join("index.md")).unwrap();
         assert!(!index.starts_with("---"));
         assert!(index.contains("# Subdirectories"));
-        let _ = std::fs::remove_dir_all(&root);
     }
 }

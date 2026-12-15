@@ -1,9 +1,12 @@
 ---
 name: migrate
-description: Migrate documents or prior OKF material into one or more OKF v0.2 bundles with structured transformations, preserved provenance, and resumable mappings. Use for authored docs; use ingest for repository research and repair when upgrading an existing bundle in place.
+description: Migrate documents or prior OKF material into one or more OKF v0.2 bundles with structured transformations, preserved provenance, and resumable mappings. Use for authored docs; use ingest for repository research and repair when upgrading an existing bundle in place. Use publish for pushes and ingest for pulls between existing bundles.
 ---
 
 # Migrate documents into OKF v0.2
+
+For a slice shared between independently maintained bundles, use [publish](../publish/SKILL.md)
+to push or [ingest](../ingest/SKILL.md) to pull, even for a one-time transfer.
 
 ## Shared operating protocol
 

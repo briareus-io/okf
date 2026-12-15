@@ -145,6 +145,10 @@ pub enum Command {
     #[command(subcommand)]
     Changeset(ChangeSetCmd),
 
+    /// Copy and transform selected knowledge between bundles, preserving the source.
+    #[command(subcommand, visible_aliases = ["push", "pull", "publish"])]
+    Transfer(TransferCmd),
+
     // ---- RENDER ----
     /// Generate documentation from a bundle.
     Docs(DocsArgs),
@@ -1286,6 +1290,44 @@ pub struct OntApplyArgs {
 }
 
 #[derive(Debug, Subcommand)]
+pub enum TransferCmd {
+    /// Check a transfer specification and its bundle mappings.
+    Validate {
+        /// YAML specification outside the participating bundles. Bundle paths resolve beside it.
+        spec: std::path::PathBuf,
+    },
+    /// Report changes and conflicts since the last transfer.
+    Status {
+        /// YAML specification outside the participating bundles. Bundle paths resolve beside it.
+        spec: std::path::PathBuf,
+    },
+    /// Preview destination changes and save a plan for review.
+    Plan {
+        /// YAML specification outside the participating bundles. Bundle paths resolve beside it.
+        spec: std::path::PathBuf,
+        /// New private file outside the bundles. The suffixes .ledger.json and .pending.json are reserved.
+        #[arg(long)]
+        output: std::path::PathBuf,
+        /// JSON object mapping destination concept IDs to proposed Markdown bodies.
+        #[arg(long)]
+        candidates: Option<std::path::PathBuf>,
+    },
+    /// Apply a reviewed plan after rechecking its inputs.
+    Apply {
+        /// Reviewed JSON plan from transfer plan.
+        plan: std::path::PathBuf,
+        /// Exact digest from the reviewed, unblocked plan. Inputs are checked again before writing.
+        #[arg(long)]
+        expect: String,
+    },
+    /// Reconcile an interrupted transfer with its ledger.
+    Recover {
+        /// YAML specification outside the participating bundles. Bundle paths resolve beside it.
+        spec: std::path::PathBuf,
+    },
+}
+
+#[derive(Debug, Subcommand)]
 pub enum ChangeSetCmd {
     /// Acquire the guarded bundle baseline token without staging changes.
     Digest(DigestArgs),
@@ -1338,7 +1380,10 @@ pub fn command_tree() -> clap::Command {
             for child in command.get_subcommands_mut() {
                 decorate(child, &name, globals);
             }
-            return;
+            // Every transfer operation selects its own roots from the specification.
+            if name != "transfer" {
+                return;
+            }
         }
         for (arg, supported) in [
             ("revision", supports_revision(&name)),

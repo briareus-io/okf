@@ -30,6 +30,8 @@ last_modified: 2026-10-05T10:16:06Z
 
 Migrates documentation without inventing provenance, translates legacy fields only when their
 semantics are known, and keeps verification separate from migration.
+When both bundles stay in use, choose [publish](publish.md) to push selected knowledge
+or [ingest](ingest.md) to pull it into the receiving bundle.
 
 The workflow connects [source-scan](../commands/source-scan.md), [add](../commands/add.md),
 [edit](../commands/edit.md), [links](../commands/links.md),

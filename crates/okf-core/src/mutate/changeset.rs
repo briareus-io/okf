@@ -179,6 +179,11 @@ struct ScopeBaseline {
     examined: Vec<String>,
 }
 impl Plan {
+    /// Return the captured preimage of a bundle-relative path, including unchanged files.
+    pub fn baseline_bytes(&self, relative: &Path) -> Option<&[u8]> {
+        self.before.get(relative).map(Vec::as_slice)
+    }
+
     /// Registered bundles whose inputs are bound to this scoped plan.
     pub fn examined_bundles(&self) -> Vec<String> {
         self.scope

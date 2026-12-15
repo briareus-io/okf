@@ -14,6 +14,9 @@ sources:
 
 Recover interrupted publication without overwriting intervening edits.
 
+If [transfer apply](transfer-apply.md) stopped, start with [transfer recover](transfer-recover.md).
+It also checks the pending transfer ledger update.
+
 ## Arguments
 
 | Argument | Type | Required | Description |

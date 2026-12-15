@@ -102,6 +102,7 @@ A scoped query is not a global inventory of every possible consumer. See the
 | Inspect computations | `computation check` | Contract inspection only; no execution or runtime attestation |
 | Inspect configuration or source files | `catalog`, ontology inspection, `scan`, `source-scan` | Each command's declared configuration or directory scope; `source-scan` does not require a bundle |
 | Compare content with Git | `diff` | Selected bundle and its explicit comparison revision |
+| Preview a transfer between bundles | `transfer validate`, `transfer status`, `transfer plan` | Specification selects source bundles and one destination. Each saved query runs in its own source. |
 
 Unsupported options are rejected rather than silently expanding capabilities. For example,
 `show` accepts supported snapshot selectors but does not become a multi-bundle inventory.
@@ -236,6 +237,22 @@ fingerprint failures through.
 
 Refresh does not verify claims, change standard source modification timestamps, or clear
 expiry. Document verification is a separate `verify` operation following an actual review.
+
+## Review a transfer between bundles
+
+For [specification-driven transfer](transfers.md), [transfer plan](../commands/transfer-plan.md) saves
+one JSON document. With `--json`, stdout also includes the plan in an operation stream.
+Give [transfer apply](../commands/transfer-apply.md) the saved file and the unblocked plan’s
+`digest` as `--expect`. This digest covers the reviewed plan, including the source selections,
+candidate content digests, ledger state and destination baseline.
+
+The plan’s `base_digest` identifies the destination changeset baseline. A direct
+[changeset apply](../commands/changeset-apply.md) uses a changeset’s `base_digest` for
+`--expect`. These two tokens serve different commands.
+
+The `publication` field on `operation-complete` reports the outcome of an authored write
+across CLI commands. To decide whether a transfer plan is ready, inspect `blocked` and
+the [item actions](transfers.md#interpret-the-actions) even if the command succeeded.
 
 ## Preview and apply coordinated changes
 

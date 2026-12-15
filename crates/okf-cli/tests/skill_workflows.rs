@@ -738,6 +738,194 @@ fn structured_mutation() {
     assert_eq!(fs::read_to_string(&concept).unwrap(), content);
 }
 
+fn formal_transfer(doc: &str) {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    materialize(root, doc);
+
+    let outputs: Vec<_> = example_commands(doc)
+        .iter()
+        .map(|args| run(root, args))
+        .collect();
+    let rule = record(&outputs[1], "guidance");
+    assert_eq!(rule["id"], "portfolio-privacy");
+    assert_eq!(rule["instruction_role"], "task-guidance");
+    let first = record(&outputs[4], "transfer-plan");
+    assert_eq!(first["blocked"], true);
+    assert_eq!(first["items"][0]["action"], "synthesize");
+    let target = root.join("portfolio/projects/atlas.md");
+    assert!(!target.exists());
+
+    let candidate = doc
+        .split_once("```json\n")
+        .unwrap()
+        .1
+        .split_once("\n```")
+        .unwrap()
+        .0;
+    fs::write(root.join("transfers/candidates.json"), candidate).unwrap();
+    let rows = run(
+        root,
+        &[
+            "transfer",
+            "plan",
+            "transfers/report.yaml",
+            "--candidates",
+            "transfers/candidates.json",
+            "--output",
+            "transfers/ready.json",
+            "--json",
+        ],
+    );
+    let plan = record(&rows, "transfer-plan");
+    assert_eq!(plan["blocked"], false);
+    assert_eq!(plan["items"][0]["action"], "create");
+    assert_ne!(first["digest"], plan["digest"]);
+    for (bundle, rows) in [("personal", &outputs[0]), ("portfolio", &outputs[1])] {
+        let token = record(rows, "context-token")["token"].as_str().unwrap();
+        let checked = run(
+            root,
+            &[
+                "bundle",
+                "context",
+                bundle,
+                "--check-token",
+                token,
+                "--operation",
+                "transfer apply",
+                "--json",
+            ],
+        );
+        assert_eq!(record(&checked, "context-check")["valid"], true);
+    }
+
+    run(
+        root,
+        &[
+            "pull",
+            "apply",
+            "transfers/ready.json",
+            "--expect",
+            plan["digest"].as_str().unwrap(),
+        ],
+    );
+    let metadata = run(root, &["show", "projects/atlas", "portfolio", "--json"]);
+    assert!(
+        metadata
+            .iter()
+            .any(|row| row["type"] == "ProjectStatus" && row["project_status"] == "on-track")
+    );
+    let body = run(
+        root,
+        &["show", "projects/atlas", "portfolio", "--body", "--json"],
+    );
+    assert_eq!(
+        record(&body, "body")["body"],
+        "The pilot started on schedule.\n"
+    );
+    assert!(root.join("transfers/report.yaml.ledger.json").is_file());
+    for command in ["transfer", "push", "publish", "pull"] {
+        let rows = run(
+            root,
+            &[command, "status", "transfers/report.yaml", "--json"],
+        );
+        assert_eq!(
+            record(&rows, "transfer-status")["items"][0]["action"],
+            "unchanged"
+        );
+    }
+    assert_source_intact(root, doc);
+}
+
+fn guidance_driven_transfer(doc: &str, pull: bool) {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    materialize(root, doc);
+    let target = root.join("portfolio/projects/atlas.md");
+    let original = fs::read_to_string(&target).unwrap();
+
+    let mut commands = example_commands(doc);
+    if pull {
+        commands[1].extend(["--workflow", "pull-project-updates"]);
+        commands.swap(0, 1);
+    }
+    let mut outputs: Vec<_> = commands.iter().map(|args| run(root, args)).collect();
+    if pull {
+        let workflow = record(&outputs[0], "workflow");
+        assert_eq!(workflow["id"], "pull-project-updates");
+        assert_eq!(workflow["selected"], true);
+        outputs.swap(0, 1);
+    }
+    assert_eq!(record(&outputs[0], "workflow")["selected"], true);
+    assert_eq!(
+        record(&outputs[1], "guidance")["instruction_role"],
+        "task-guidance"
+    );
+    for output in &outputs[2..4] {
+        let summary = record(output, "query-summary");
+        assert_eq!(summary["scan_complete"], true);
+        assert_eq!(summary["total_matches"], 1);
+    }
+    assert!(
+        outputs[2]
+            .iter()
+            .any(|row| row["id"] == "/report" && row["reported_status"] == "green")
+    );
+    assert!(outputs[3].iter().any(|row| row["id"] == "/projects/atlas"));
+    assert_eq!(fs::read_to_string(&target).unwrap(), original);
+
+    let source_token = record(&outputs[0], "context-token")["token"]
+        .as_str()
+        .unwrap();
+    let check = run(
+        root,
+        &[
+            "bundle",
+            "context",
+            "personal",
+            "--check-token",
+            source_token,
+            "--operation",
+            "list",
+            "--json",
+        ],
+    );
+    assert_eq!(record(&check, "context-check")["valid"], true);
+    let context = record(&outputs[1], "context-token")["token"]
+        .as_str()
+        .unwrap();
+    run(
+        root,
+        &[
+            "edit",
+            "projects/atlas",
+            "portfolio",
+            "--set",
+            "project_status=on-track",
+            "--context",
+            context,
+        ],
+    );
+    run(root, &["bundle", "validate", "portfolio"]);
+    run(root, &["validate", "portfolio", "--profile", "bundle"]);
+    assert_eq!(
+        fs::read_to_string(&target).unwrap(),
+        original.replace("at-risk", "on-track")
+    );
+    assert_source_intact(root, doc);
+}
+
+fn assert_source_intact(root: &Path, doc: &str) {
+    for (path, content) in example_files(doc) {
+        if path.starts_with("personal/") {
+            assert_eq!(
+                fs::read_to_string(root.join(path)).unwrap(),
+                format!("{content}\n")
+            );
+        }
+    }
+}
+
 fn manifest_pre_action_guidance() {
     let root = tempfile::tempdir().unwrap();
     fs::write(root.path().join("okf-bundle.yaml"), "manifest_version: 1\nguidance:\n  instructions: Preserve URL data; do not fetch targets without explicit authorization.\n  rules:\n    - id: writing\n      operations: [add]\n      instructions: Preserve source provenance.\n").unwrap();
@@ -1176,6 +1364,9 @@ fn skill_behavior_scenarios() {
             }
             "expansion-and-pagination-cost" => expansion_and_pagination_cost(&doc),
             "resumable-structured-migration" => resumable_structured_migration(&doc),
+            "formal-transfer" => formal_transfer(&doc),
+            "guidance-driven-publication" => guidance_driven_transfer(&doc, false),
+            "guidance-driven-pull" => guidance_driven_transfer(&doc, true),
             "manifest-pre-action-guidance" => manifest_pre_action_guidance(),
             "instruction-file-context-change" => instruction_file_context_change(),
             "compiled-context-handoff" => {
@@ -1187,7 +1378,7 @@ fn skill_behavior_scenarios() {
         }
         println!("skill workflow passed: {id}");
     }
-    assert_eq!(seen.len(), 12);
+    assert_eq!(seen.len(), 15);
 }
 
 #[test]

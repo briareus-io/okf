@@ -5,6 +5,9 @@ description: Answer questions from OKF bundles using scoped structured queries, 
 
 # Retrieve knowledge from an OKF bundle
 
+Use saved queries to preview transfer scope. Use [publish](../publish/SKILL.md) for an outgoing
+push and [ingest](../ingest/SKILL.md) for an incoming pull.
+
 ## Shared operating protocol
 
 Read and follow the [shared OKF protocol](../../references/bundle-context.md) before CLI-dependent

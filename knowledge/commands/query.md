@@ -24,6 +24,10 @@ okf query task-specifications /replace-meter --catalog knowledge/.okf-bundle/exa
 
 For an unversioned query, filters and pagination apply to the final concepts in the chain. Select metadata with `--project` or read text with `--outline`, `--body`, or `--section`. A local working-tree query starting from a concept and following only outbound links can read just the reached documents. Its summary reports `strategy: outgoing` and the number examined. Incoming hops, preset starts, explicit scope, and historical reads use the scoped graph. See [Save and run a query](../guides/save-and-run-queries.md).
 
+For [transfer between bundles](../reference/transfers.md#select-concepts-with-a-saved-query),
+an unversioned query with a list or search preset start can select the concepts to map.
+The transfer reads whole endpoint documents even when `select` displays only a few fields.
+
 ## Run a version 2 query
 
 A version 2 definition selects evidence and evaluates requirements. To vary the selection, pass values for its declared inputs with `--inputs`. The following example assumes the [worked workspace](../guides/compile-context.md#run-the-saved-query) and runs from its catalog directory.

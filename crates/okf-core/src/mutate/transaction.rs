@@ -642,7 +642,7 @@ fn commit_under_lock(
         Ok(())
     })();
     if let Err(error) = result {
-        return match recover_locked(root) {
+        return match recover_locked(root, |_, _| Ok(())) {
             Ok(_) => Err(error),
             Err(recovery) => {
                 set_evidence(PublicationEvidence::RecoveryRequired {
@@ -681,10 +681,13 @@ fn commit_under_lock(
 /// Restore before-images after interrupted publication, refusing intervening user edits.
 pub fn recover(root: &Path) -> Result<Vec<PathBuf>> {
     let _root_lock = acquire_lock(root)?;
-    recover_pending_locked(root)
+    recover_pending_locked(root, |_, _| Ok(()))
 }
 
-fn recover_pending_locked(root: &Path) -> Result<Vec<PathBuf>> {
+fn recover_pending_locked(
+    root: &Path,
+    check: impl FnOnce(&[FileChange], Option<&Path>) -> Result<()>,
+) -> Result<Vec<PathBuf>> {
     crate::bundle::selection::check_active(root)?;
     let journal = root.join(JOURNAL);
     let meta = std::fs::symlink_metadata(&journal)?;
@@ -708,7 +711,7 @@ fn recover_pending_locked(root: &Path) -> Result<Vec<PathBuf>> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
         Err(e) => return Err(e.into()),
     };
-    recover_locked(root)
+    recover_locked(root, check)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -719,12 +722,23 @@ pub enum RecoveryOutcome {
 }
 
 pub fn recover_with_outcome(root: &Path) -> Result<RecoveryOutcome> {
+    recover_with_check(root, |_, _| Ok(()))
+}
+
+/// Check pending rollback images and any external target while holding the writer lock.
+///
+/// Returning an error preserves the journal and all files. Cleanup of a committed
+/// transaction or a journal without a complete manifest needs no rollback check.
+pub fn recover_with_check(
+    root: &Path,
+    check: impl FnOnce(&[FileChange], Option<&Path>) -> Result<()>,
+) -> Result<RecoveryOutcome> {
     let _guard = acquire_lock(root)?;
     if !root.join(JOURNAL).exists() {
         return Ok(RecoveryOutcome::NoPendingTransaction);
     }
     let committed = root.join(JOURNAL).join("committed").exists();
-    let paths = recover_pending_locked(root)?;
+    let paths = recover_pending_locked(root, check)?;
     if committed {
         Ok(RecoveryOutcome::CommittedCleanup)
     } else {
@@ -732,7 +746,10 @@ pub fn recover_with_outcome(root: &Path) -> Result<RecoveryOutcome> {
     }
 }
 
-fn recover_locked(root: &Path) -> Result<Vec<PathBuf>> {
+fn recover_locked(
+    root: &Path,
+    check: impl FnOnce(&[FileChange], Option<&Path>) -> Result<()>,
+) -> Result<Vec<PathBuf>> {
     let journal = root.join(JOURNAL);
     let meta = std::fs::symlink_metadata(&journal)?;
     if !meta.is_dir() || meta.file_type().is_symlink() {
@@ -783,6 +800,7 @@ fn recover_locked(root: &Path) -> Result<Vec<PathBuf>> {
             created_dirs: Vec::new(),
         },
     };
+    check(&changes, external_target.as_deref())?;
     let mut paths = std::collections::BTreeSet::new();
     for c in &changes {
         if !paths.insert(c.path.clone()) {

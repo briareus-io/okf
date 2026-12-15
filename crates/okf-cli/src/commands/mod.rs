@@ -21,6 +21,7 @@ pub mod read_guard;
 pub mod render;
 mod saved_query;
 pub mod schema;
+mod transfer;
 
 use crate::cli::{ArtifactCmd, Cli, Command, ComputationCmd, OntologyCmd};
 use okf_core::error::Result;
@@ -118,6 +119,20 @@ pub fn run(mut cli: Cli, expected_unversioned_definition: Option<&QueryContract>
         )),
         None => None,
     };
+    if let Command::Transfer(command) = &cli.command {
+        if cli.bundle_id.is_some()
+            || !cli.scope_bundle.is_empty()
+            || cli.catalog_scope
+            || cli.revision.is_some()
+            || cli.workspace_revision.is_some()
+            || !cli.bundle_revision.is_empty()
+        {
+            return Err(okf_core::error::OkfError::usage(
+                "transfer selects current bundles from its specification and accepts only --catalog and --json as global options",
+            ));
+        }
+        return transfer::run(command, cli.json);
+    }
     if let Command::Bundle(crate::cli::BundleCmd::Select(args)) = &cli.command {
         return bundle::select(args, cli.bundle_id.as_deref(), cli.json);
     }
@@ -274,7 +289,7 @@ pub fn run(mut cli: Cli, expected_unversioned_definition: Option<&QueryContract>
     }
     let json = cli.json;
     match &cli.command {
-        Command::Learn(_) => unreachable!("handled before bundle selection"),
+        Command::Transfer(_) | Command::Learn(_) => unreachable!("handled before bundle selection"),
         // META
         Command::Schema => schema::run_schema(json),
         Command::Catalog(a) => catalog::run_catalog_command(a, &cli),

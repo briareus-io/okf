@@ -4,7 +4,9 @@
 the CLI workflow tests in `crates/okf-cli/tests/skill_workflows.rs`. These tests use
 the skill examples and scenario IDs from `skill-behaviors.json`. For example,
 `incomplete-inventory` checks scan recovery and `compiled-context-handoff` checks
-how the CLI delivers selected passages and their evidence.
+how the CLI delivers selected passages and their evidence. The transfer cases exercise a source-led push
+and a destination-led pull with ordinary edits. A separate formal transfer checks both bundles'
+guidance before applying a reviewed candidate and verifies that a rerun finds no changes.
 
 To assess an agent’s choices, run the scenarios in `skill-behaviors.json` with the agent:
 

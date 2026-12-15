@@ -79,6 +79,63 @@ pub fn run(
     bundles: &ScopedBundles,
     json_output: bool,
 ) -> Result<i32> {
+    let traversal = traverse(
+        args.concept.as_deref(),
+        settings,
+        query,
+        context,
+        graph,
+        bundles,
+    )?;
+    finish(args, query, bundles, &traversal, json_output)
+}
+
+/// Transfer needs complete endpoint documents, independent of display projection or pagination.
+pub(super) fn transfer_selection(context: &Context, name: &str) -> Result<Vec<Concept>> {
+    let (graph, mut bundles) =
+        okf_core::graph::catalog::saved_query_graph(context, &[], false, None, None, None)?;
+    let [primary] = graph.scope.examined.as_slice() else {
+        return Err(OkfError::usage("transfer source unavailable"));
+    };
+    let settings = &primary.interpretation.settings;
+    let definition = settings
+        .saved_queries
+        .get(name)
+        .ok_or_else(|| OkfError::usage(format!("unknown saved query {name:?}")))?;
+    let okf_core::bundle::settings::SavedQuery::Unversioned(query) = definition else {
+        return Err(OkfError::usage(
+            "transfer requires an unversioned saved query with a list or search start",
+        ));
+    };
+    let traversal = traverse(None, settings, query, context, &graph, &bundles)?;
+    if !traversal.examination.scan_complete || traversal.unresolved != 0 {
+        return Err(OkfError::usage(format!(
+            "incomplete transfer query {name:?}, check unresolved endpoints"
+        )));
+    }
+    let (mut bundle, version) = bundles
+        .remove(&primary.id)
+        .ok_or_else(|| OkfError::usage("transfer source unavailable"))?;
+    let ids = traversal
+        .nodes
+        .into_iter()
+        .filter(|node| node.bundle == primary.id && node.version == version)
+        .map(|node| node.id)
+        .collect::<BTreeSet<_>>();
+    bundle
+        .concepts
+        .retain(|concept| ids.contains(&concept.id.0));
+    Ok(bundle.concepts)
+}
+
+fn traverse(
+    start: Option<&str>,
+    settings: &BundleSettings,
+    query: &UnversionedSavedQuery,
+    context: &Context,
+    graph: &CatalogGraph,
+    bundles: &ScopedBundles,
+) -> Result<Traversal> {
     let concept = |node: &Node| {
         bundles
             .get(&node.bundle)
@@ -89,7 +146,7 @@ pub fn run(
         OkfError::Internal("bounded catalog graph has no examination record".into())
     })?;
     let mut stages = Vec::new();
-    let mut nodes: BTreeSet<Node> = match (&query.from, &args.concept) {
+    let mut nodes: BTreeSet<Node> = match (&query.from, start) {
         (SavedStart::Concept(_), Some(id)) => {
             let parsed = okf_core::model::concept::ConceptId::parse(id)?;
             let node = graph.target(context, &parsed.0);
@@ -149,19 +206,13 @@ pub fn run(
         stages.push(json!({"operation":if incoming{"backlinks"}else{"links"},"inputs":nodes.len(),"outputs":next.len()}));
         nodes = next;
     }
-    finish(
-        args,
-        query,
-        bundles,
-        &Traversal {
-            nodes,
-            stages,
-            unresolved,
-            examination: examination.clone(),
-            strategy: "scope",
-        },
-        json_output,
-    )
+    Ok(Traversal {
+        nodes,
+        stages,
+        unresolved,
+        examination: examination.clone(),
+        strategy: "scope",
+    })
 }
 
 struct Traversal {

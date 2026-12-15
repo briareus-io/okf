@@ -28,6 +28,7 @@ for capability examples and the [CLI reference](../commands/index.md) for exact 
 | What changed relative to a Git baseline? | `diff` | Concept differences for the selected comparison. |
 | Does an existing bundle need compatibility repairs? | `doctor` | Compatibility findings and available safe repairs; read findings before applying repairs. |
 | Can this coordinated write proceed? | `changeset plan` | A prepared final state and baseline, not a guarantee that the baseline will remain unchanged. |
+| Can I publish this selection into another bundle? | [transfer status](../commands/transfer-status.md) | Inspect `blocked` and [item actions](transfers.md#interpret-the-actions) for conflicts, withdrawals and missing summaries. |
 
 For example:
 
@@ -128,8 +129,12 @@ Use terminal publication evidence when it is available:
 | `recovery-required` | A pending journal needs guarded recovery; committed cleanup may also need recovery. | Inspect `commit_reached` if present, then recover. |
 | No terminal record | Publication outcome is unknown. | Inspect/recover pending state and reconcile actual content before retrying. |
 
-Run recovery against the affected bundle. Selection is available even when ordinary reads and
-context loading refuse a pending transaction journal:
+For an interrupted `transfer apply`, use [transfer recover](../commands/transfer-recover.md) with
+the original specification first. It checks the pending transfer against the destination
+and reconciles the transfer ledger. Preserve the pending file if recovery reports a mismatch.
+
+For ordinary bundle writes, run recovery against the affected bundle. Selection is available
+even when a pending transaction journal blocks ordinary reads and context loading.
 
 ```sh
 okf bundle select knowledge --json

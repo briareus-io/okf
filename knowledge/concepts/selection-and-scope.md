@@ -24,6 +24,12 @@ for guarded examination of typed cross-bundle targets. Their write ownership rem
 selected bundle. Use the same scope for a reviewed baseline and its later apply; see
 the [write-gate contract](../reference/command-contracts.md#apply-a-local-ontology-write-policy).
 
+For [transfer between bundles](../guides/transfer-between-bundles.md), the specification
+selects each source and one writable destination by directory or quoted catalog selector
+such as `"@demo.portfolio"`. Each source query runs within its own bundle. The dedicated
+`transfer` commands accept `--catalog` and `--json` as global options. Inspect guidance for
+each participant separately with [bundle context](../commands/bundle-context.md).
+
 ## Retain a selection across commands
 
 `okf bundle select knowledge --json` resolves the current selector without reading bundle

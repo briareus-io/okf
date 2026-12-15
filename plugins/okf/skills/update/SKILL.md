@@ -5,6 +5,10 @@ description: Reconcile OKF concepts after source or concept changes using lifecy
 
 # Update concepts after changes
 
+Check [transfer ownership](../../references/transfer/workflow.md) before editing a destination.
+Route outgoing pushes to [publish](../publish/SKILL.md) and incoming pulls to [ingest](../ingest/SKILL.md).
+Preserve content managed by other contributors.
+
 ## Shared operating protocol
 
 Read and follow the [shared OKF protocol](../../references/bundle-context.md) before CLI-dependent

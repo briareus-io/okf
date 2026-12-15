@@ -144,7 +144,14 @@
       "okf add <path> <bundle> --type <Type> --body @/tmp/concept-body.md",
       "okf stale <bundle> --fail-on any",
       "okf catalog",
-      "okf bundle context"
+      "okf bundle context",
+      "okf changeset plan",
+      "okf changeset apply",
+      "okf transfer validate",
+      "okf transfer status",
+      "okf transfer plan",
+      "okf transfer apply",
+      "okf transfer recover"
     ],
     "reference_commands": [
       "artifact resolve",
@@ -168,16 +175,31 @@
       "bundle context",
       "bundle validate",
       "bundle resource list",
-      "bundle resource show"
+      "bundle resource show",
+      "list",
+      "query",
+      "backlinks",
+      "ontology list",
+      "ontology show",
+      "changeset plan",
+      "changeset apply",
+      "changeset recover",
+      "transfer validate",
+      "transfer status",
+      "transfer plan",
+      "transfer apply",
+      "transfer recover"
     ],
     "prohibited_claims": [
       "every concept must have a source",
       "inspection authorizes execution",
       "successful stale exit proves every source is checked",
       "catalog registration authorizes traversal",
-      "current candidate satisfies a known snapshot mismatch"
+      "current candidate satisfies a known snapshot mismatch",
+      "every transfer requires a specification",
+      "pull reverses the specification"
     ],
-    "mutation_boundary": "Do not store unauthorized material, secrets, or unsanctioned executable computations.",
+    "mutation_boundary": "Do not store unauthorized material, secrets, or unsanctioned executable computations. For bundle pulls keep the source intact and change only authorized destination content.",
     "report_contains": [
       "created concepts",
       "sources",
@@ -185,7 +207,8 @@
       "unrecorded or missing source findings",
       "selected bundle identity and examined scope",
       "effective context digest and incomplete guidance when material",
-      "source roles, exact section locators, and unsupported or unresolved targets"
+      "source roles, exact section locators, and unsupported or unresolved targets",
+      "transfer mode, destination and conflicts for bundle pulls"
     ]
   },
   {
@@ -625,6 +648,64 @@
       "generic goal",
       "synthetic scenario",
       "desired outcome"
+    ]
+  },
+  {
+    "skill": "publish",
+    "expected_commands": [
+      "okf bundle context",
+      "okf show",
+      "okf changeset plan",
+      "okf changeset apply",
+      "okf transfer validate",
+      "okf transfer status",
+      "okf transfer plan",
+      "okf transfer apply",
+      "okf transfer recover"
+    ],
+    "reference_commands": [
+      "bundle select",
+      "bundle context",
+      "bundle resource list",
+      "bundle resource show",
+      "bundle validate",
+      "catalog",
+      "list",
+      "search",
+      "query",
+      "show",
+      "links",
+      "backlinks",
+      "ontology list",
+      "ontology show",
+      "artifact resolve",
+      "artifact show",
+      "add",
+      "edit",
+      "changeset plan",
+      "changeset apply",
+      "changeset recover",
+      "transfer validate",
+      "transfer status",
+      "transfer plan",
+      "transfer apply",
+      "transfer recover",
+      "validate",
+      "lint"
+    ],
+    "prohibited_claims": [
+      "every transfer requires a specification",
+      "transfer verifies claims",
+      "catalog registration authorizes traversal",
+      "push deletes the source"
+    ],
+    "mutation_boundary": "Keep sources unchanged. Protect independently maintained destinations, review disclosure, and apply only authorized changes.",
+    "report_contains": [
+      "source and destination identities",
+      "transfer mode and selection coverage",
+      "changed and skipped concepts",
+      "conflicts and disclosure concerns",
+      "validation and outstanding work"
     ]
   }
 ]

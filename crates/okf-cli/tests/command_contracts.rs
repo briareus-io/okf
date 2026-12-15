@@ -347,3 +347,57 @@ fn ineffective_flags_and_scoped_fix_are_usage_errors() {
         assert_eq!(result.status.code(), Some(2), "{args:?}: {result:?}");
     }
 }
+
+#[test]
+fn transfer_uses_only_bundles_selected_by_the_specification() {
+    let temp = tempfile::tempdir().unwrap();
+    let help = run(temp.path(), &["transfer", "--help"]);
+    assert!(help.status.success());
+    let help = String::from_utf8(help.stdout).unwrap();
+    assert!(help.contains("--catalog ") && help.contains("--json"));
+    for args in [
+        &["--scope-bundle", "other"][..],
+        &["--bundle-id", "other"],
+        &["--catalog-scope"],
+        &["--selection", "token"],
+        &["--revision", "HEAD"],
+        &["--workspace-revision", "HEAD"],
+        &["--context", "token"],
+        &["--guidance", "off"],
+    ] {
+        assert!(!help.contains(args[0]), "unexpected flag in help: {args:?}");
+        let command = [&["transfer", "status", "absent.yaml"][..], args].concat();
+        let result = run(temp.path(), &command);
+        assert_eq!(result.status.code(), Some(2), "{command:?} {result:?}");
+    }
+}
+
+#[test]
+fn schema_lists_each_transfer_operation_once_with_all_aliases() {
+    let temp = tempfile::tempdir().unwrap();
+    let schema = run(temp.path(), &["schema"]);
+    assert!(schema.status.success());
+    let commands = rows(&schema.stdout);
+    for operation in ["validate", "status", "plan", "apply", "recover"] {
+        let canonical = format!("transfer {operation}");
+        let aliases = ["push", "pull", "publish"].map(|name| format!("{name} {operation}"));
+        let matching: Vec<_> = commands
+            .iter()
+            .filter(|row| {
+                row["kind"] == "command"
+                    && (row["name"] == canonical || aliases.iter().any(|name| row["name"] == *name))
+            })
+            .collect();
+        assert_eq!(matching.len(), 1, "{canonical}");
+        assert_eq!(matching[0]["name"], canonical);
+        assert_eq!(matching[0]["aliases"], json!(aliases));
+        assert_eq!(
+            matching[0]["output"]["stream"],
+            format!("transfer-{operation}")
+        );
+        assert_eq!(
+            matching[0]["mutates"],
+            matches!(operation, "apply" | "recover")
+        );
+    }
+}

@@ -181,6 +181,11 @@ const OPERATIONS: &[(&str, Metadata)] = &[
         "changeset-file,changeset-dangling-override,changeset-summary",
     ),
     operation("changeset recover", "mutate", true, "changeset-recovery"),
+    operation("transfer validate", "query", false, "transfer-validate"),
+    operation("transfer status", "query", false, "transfer-status"),
+    operation("transfer plan", "query", false, "transfer-plan"),
+    operation("transfer apply", "mutate", true, "transfer-apply"),
+    operation("transfer recover", "mutate", true, "transfer-recover"),
     operation("docs", "render", true, "docs,change"),
     operation("render", "render", false, "query-render"),
 ];
@@ -272,9 +277,10 @@ pub fn supports_revision(name: &str) -> bool {
 }
 pub fn supports_bundle(name: &str) -> bool {
     !name.starts_with("learn ")
+        && !name.starts_with("transfer ")
         && !matches!(
             name,
-            "schema" | "catalog" | "version" | "source-scan" | "render"
+            "schema" | "catalog" | "transfer" | "version" | "source-scan" | "render"
         )
 }
 

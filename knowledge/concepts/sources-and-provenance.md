@@ -84,3 +84,9 @@ on the source and review their claims directly.
 [refresh](../commands/refresh.md) records supported current fingerprints after reconciliation.
 It neither verifies the prose nor clears expired review dates.
 Follow [maintain source-backed knowledge](../guides/maintain-source-backed-knowledge.md).
+
+For [transfer between bundles](../guides/transfer-between-bundles.md), the transfer ledger
+records which source concept and content produced a destination concept. Readers see only the
+evidence you include in the destination. A copy rule can carry source paths and private URLs
+across that boundary. Review their visibility and resolution from the receiving bundle.
+The CLI omits document verification and generation records from copies.

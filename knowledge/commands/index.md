@@ -77,6 +77,19 @@ Use [show](show.md) for one concept and [read](read.md) to collect several conce
 - [okf rm](rm.md) — Removes a concept, refusing if backlinks would dangle unless --force is given.
 - [okf verify](verify.md) — Record a document-level verification event with the reviewer and time.
 
+## Transfer knowledge between bundles
+
+Follow the [project reporting guide](../guides/transfer-between-bundles.md) to push or pull
+updates. The CLI accepts [push, publish and pull](../reference/transfers.md#direction-and-aliases)
+as aliases for `transfer`. The [publish](../skills/publish.md) and [ingest](../skills/ingest.md)
+skills can also work without a specification.
+
+- [okf transfer validate](transfer-validate.md) — Check a transfer specification against its source and destination bundles.
+- [okf transfer status](transfer-status.md) — Compare selected concepts and destination content with the transfer ledger.
+- [okf transfer plan](transfer-plan.md) — Save a reviewable transfer plan without writing destination concepts.
+- [okf transfer apply](transfer-apply.md) — Write reviewed destination concepts and record the accepted transfer baseline.
+- [okf transfer recover](transfer-recover.md) — Reconcile interrupted destination writes with the pending transfer ledger.
+
 ## Render documentation
 
 - [okf docs](docs.md) — Export a bundle as Markdown, HTML, GraphML, or Obsidian Markdown, or regenerate its directory indexes.

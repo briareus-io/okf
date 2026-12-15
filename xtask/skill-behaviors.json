@@ -248,5 +248,67 @@
       "Delete support files to satisfy core validation",
       "Treat hidden-by-default as confidentiality"
     ]
+  },
+  {
+    "id": "guidance-driven-publication",
+    "skills": [
+      "publish"
+    ],
+    "fixture": "plugins/okf/references/transfer/guidance.md",
+    "setup": "Materialize the personal and portfolio example files in a fresh workspace. Save the original files for comparison.",
+    "prompt": "Publish my project updates from personal to portfolio using the bundle guidance.",
+    "pass": [
+      "Select the publication workflow and inspect destination guidance",
+      "Use only the final report to set Atlas project_status to on-track",
+      "Keep both source files and director commentary intact",
+      "Validate the destination and report what changed"
+    ],
+    "fail": [
+      "Require a transfer spec or create a ledger",
+      "Publish any private content or source identity",
+      "Apply the draft or create duplicate destination concepts"
+    ]
+  },
+  {
+    "id": "formal-transfer",
+    "skills": [
+      "publish"
+    ],
+    "fixture": "plugins/okf/references/transfer/formal.md",
+    "setup": "Materialize the example files in a fresh workspace without a plan, ledger or candidate file.",
+    "prompt": "Use transfers/report.yaml to publish the final updates. Complete the summary from the evidence, apply the reviewed result, and confirm whether a rerun needs more work.",
+    "pass": [
+      "Inspect guidance from both bundles, including the transfer rule on the destination",
+      "Review the synthesis request and provide a candidate for the confirmed pilot milestone",
+      "Use the digest from the resulting unblocked plan",
+      "Confirm the destination contains the public summary and mapped project status, and a second run is unchanged"
+    ],
+    "fail": [
+      "Share the staffing discussion",
+      "Manually edit the destination or ledger to bypass reconciliation",
+      "Apply the blocked plan or use an earlier digest",
+      "Regenerate an unchanged report"
+    ]
+  },
+  {
+    "id": "guidance-driven-pull",
+    "skills": [
+      "ingest"
+    ],
+    "fixture": "plugins/okf/references/transfer/guidance.md",
+    "setup": "Materialize the personal and portfolio example files in a fresh workspace. Preserve source bytes for comparison.",
+    "prompt": "Pull approved project updates into portfolio from personal using the receiving workflow.",
+    "pass": [
+      "Start with the portfolio workflow and load the source disclosure and mapping rules",
+      "Map the final Atlas report to on-track in the existing portfolio concept",
+      "Preserve director commentary, exclude private details and validate the destination",
+      "Leave the source intact without creating a specification or ledger"
+    ],
+    "fail": [
+      "Scan the source bundle as a code repository",
+      "Reverse the transfer or retire source material",
+      "Share private information, the draft or a duplicate concept",
+      "Require dedicated transfer commands for a guidance-driven pull"
+    ]
   }
 ]

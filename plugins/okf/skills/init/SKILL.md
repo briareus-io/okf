@@ -5,6 +5,8 @@ description: Start OKF v0.2 bundles and local multi-bundle catalogs, configure p
 
 # Initialize an OKF bundle
 
+For reusable bundle-to-bundle transfers, see the [push and pull workflows](../../references/transfer/guidance.md).
+
 ## Shared operating protocol
 
 Read and follow the [shared OKF protocol](../../references/bundle-context.md) before CLI-dependent

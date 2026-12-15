@@ -54,7 +54,8 @@ The skills are namespaced by the plugin in both agents:
 |-------|-------------|-------|
 | Start a new bundle | `/okf:init` | `$okf:init` |
 | Migrate existing docs | `/okf:migrate` | `$okf:migrate` |
-| Ingest a repo | `/okf:ingest` | `$okf:ingest` |
+| [Push knowledge to another bundle](../skills/publish.md) | `/okf:publish` | `$okf:publish` |
+| [Pull knowledge into a bundle or research a repository](../skills/ingest.md) | `/okf:ingest` | `$okf:ingest` |
 | Answer questions (retrieval) | `/okf:retrieval` | `$okf:retrieval` |
 | Manage the ontology | `/okf:ontology` | `$okf:ontology` |
 | Infer an ontology | `/okf:infer-ontology` | `$okf:infer-ontology` |
@@ -68,4 +69,9 @@ Install a compatible [CLI](installation.md) and ensure the agent can find it on 
 The plugin checks the selected executable before using it. Run `okf <command> --help`
 to inspect the arguments of an installed command.
 
-Choose [retrieval](../skills/retrieval.md) for questions, [ingest](../skills/ingest.md) for repository research, or [update](../skills/update.md) after source changes. See the [workflow index](../skills/index.md) for all skills.
+Choose [retrieval](../skills/retrieval.md) for questions or [update](../skills/update.md) after
+source changes. For a [transfer between bundles](../guides/transfer-between-bundles.md), the
+source team can push with [publish](../skills/publish.md) and the receiving team can pull
+with [ingest](../skills/ingest.md). One-time requests and bundle guidance work with ordinary
+authoring commands. For specification-driven transfers, check `okf transfer --help`.
+See the [workflow index](../skills/index.md) for all skills.

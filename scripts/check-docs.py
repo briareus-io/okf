@@ -190,6 +190,58 @@ def check_compiler_guide(directory):
     run_guide(BUNDLE / "guides/compile-context.md", directory, exercise)
 
 
+def check_transfer_guide(directory):
+    def source_contents(root):
+        return {p: p.read_bytes() for p in (root / "personal").rglob("*")
+                if p.suffix in (".md", ".yaml") and p.is_file()}
+
+    def transfer(args, root):
+        if args[0] not in ("transfer", "push", "pull", "publish"):
+            return run_cli(args, root)
+        source = source_contents(root)
+        if args[:2] == ["transfer", "apply"]:
+            assert args[-2:] == ["--expect", "REVIEWED_DIGEST"]
+            plan = json.loads((root / args[2]).read_text())
+            assert plan["kind"] == "transfer-plan"
+            for alias_plan in ["incoming.json", "outgoing.json"]:
+                assert plan == json.loads((root / alias_plan).read_text())
+            assert not plan["blocked"]
+            assert [(item["action"], item["destination"]) for item in plan["items"]] == [
+                ("create", "projects/atlas")
+            ]
+            args = [*args[:-1], plan["digest"]]
+        output = run_cli(args, root)
+        assert source == source_contents(root), f"{args} changed the source"
+        if args[:2] == ["pull", "plan"]:
+            stream = [json.loads(line) for line in output.splitlines()]
+            assert stream[0]["command"] == "transfer plan"
+            assert any(row["kind"] == "transfer-plan" for row in stream)
+        return output
+
+    steps = run_guide(BUNDLE / "guides/transfer-between-bundles.md", directory, transfer)
+    context = next(output for args, output in steps if "--workflow" in args)
+    assert "Preserve the director" in context and "[saved query final-updates]" in context
+    selection = next(output for args, output in steps if args[0] == "query")
+    matches = [json.loads(line) for line in selection.splitlines()]
+    assert [row["id"] for row in matches if row["kind"] == "projection"] == ["/updates/atlas"]
+    assert "internal_note" not in selection and "staffing" not in selection
+    assert "field trial" in (directory / "portfolio/projects/borealis.md").read_text()
+    assert not (directory / "portfolio/projects/orion.md").exists()
+    report = (directory / "portfolio/projects/atlas.md").read_text()
+    assert "project_status: on-track" in report and "The pilot started on schedule." in report
+    assert "internal_note" not in report and "staffing" not in report
+    statuses = [output for args, output in steps if args[:2] == ["transfer", "status"]]
+    first, withdrawn = statuses
+    assert "unchanged" in first
+    records = [json.loads(line) for line in withdrawn.splitlines()]
+    assert records[-1]["kind"] == "operation-complete" and records[-1]["outcome"] == "ok"
+    status = next(record for record in records if record["kind"] == "transfer-status")
+    assert status["blocked"]
+    assert [(item["action"], item["destination"]) for item in status["items"]] == [
+        ("review", "projects/atlas")
+    ]
+
+
 def check_examples():
     with tempfile.TemporaryDirectory(prefix="okf-docs-") as tmp:
         tmp = Path(tmp)
@@ -202,6 +254,7 @@ def check_examples():
         ]:
             shutil.copytree(BUNDLE / ".okf-bundle/examples" / guide, tmp / target)
         check_compiler_guide(tmp / "compiler")
+        check_transfer_guide(tmp / "transfer")
         model_root = tmp / "model"
         model = run_guide(BUNDLE / "guides/model-your-knowledge.md", model_root,
                           run_cli)
@@ -310,6 +363,12 @@ def check_examples():
         saved = tmp / "saved"
         examples = run_guide(BUNDLE / "guides/save-and-run-queries.md", saved,
                              run_cli)
+        risks = json.loads((saved / "risk-plan.json").read_text())
+        assert not risks["blocked"] and len(risks["items"]) == 1
+        risk = risks["items"][0]
+        assert risk["action"] == "create" and risk["destination"] == "defects/csv"
+        assert "type: ReleaseRisk" in risk["diff"] and "Export stops" in risk["diff"]
+        assert "triage:" not in risk["diff"] and "blocks:" not in risk["diff"]
         contexts = [output for args, output in examples if args[:2] == ["bundle", "context"]]
         assert [output.count("[saved query ") for output in contexts] == [0, 1, 4]
         assert "[saved query triage-notes]" in contexts[1]
@@ -364,6 +423,15 @@ def check_bundle():
     schema = [json.loads(line) for line in run("schema").splitlines()]
     commands = {row["name"].replace(" ", "-"): row for row in schema if row.get("kind") == "command"}
     by_invocation = {tuple(command["name"].split()): command for command in commands.values()}
+    for command in commands.values():
+        aliases = command.get("aliases", [])
+        if command["name"].startswith("transfer "):
+            action = command["name"].split()[1]
+            assert {f"{alias} {action}" for alias in ("push", "pull", "publish")} <= set(aliases)
+        for alias in aliases:
+            invocation = tuple(alias.split())
+            assert invocation not in by_invocation, alias
+            by_invocation[invocation] = command
     authored = {row["id"].split("/")[-1]: row for row in records("list", BUNDLE, "--type", "Command", "--full-scan") if row.get("type") == "Command"}
     assert commands.keys() == authored.keys(), "Command pages differ from the schema"
     for name, command in commands.items():

@@ -67,7 +67,7 @@ pub fn run_schema(_json: bool) -> Result<i32> {
         "output_records": output_record_contracts(),
     }))?;
 
-    fn emit_leaves(prefix: &str, cmd: &ClapCommand) -> Result<()> {
+    fn emit_leaves(prefix: &str, cmd: &ClapCommand, aliases: &[String]) -> Result<()> {
         if cmd.get_name() == "help" {
             return Ok(());
         }
@@ -76,20 +76,31 @@ pub fn run_schema(_json: bool) -> Result<i32> {
         } else {
             format!("{prefix} {}", cmd.get_name())
         };
+        let mut spellings: Vec<_> = aliases
+            .iter()
+            .map(|alias| format!("{alias} {}", cmd.get_name()))
+            .collect();
+        spellings.extend(cmd.get_visible_aliases().map(|alias| {
+            if prefix.is_empty() {
+                alias.to_owned()
+            } else {
+                format!("{prefix} {alias}")
+            }
+        }));
         if cmd.has_subcommands() {
             if name == "catalog" {
-                output::print_line(&command_record(&name, cmd)?)?;
+                output::print_line(&command_record(&name, cmd, &spellings)?)?;
             }
             for child in cmd.get_subcommands() {
-                emit_leaves(&name, child)?;
+                emit_leaves(&name, child, &spellings)?;
             }
         } else {
-            output::print_line(&command_record(&name, cmd)?)?;
+            output::print_line(&command_record(&name, cmd, &spellings)?)?;
         }
         Ok(())
     }
     for sub in cli.get_subcommands() {
-        emit_leaves("", sub)?;
+        emit_leaves("", sub, &[])?;
     }
     Ok(0)
 }
@@ -97,6 +108,14 @@ pub fn run_schema(_json: bool) -> Result<i32> {
 /// New extension records are separate from authored concept output. The field contracts
 /// identify typed identities and statuses without imposing metadata schemas on concepts.
 fn output_record_contracts() -> Value {
+    let transfer = json!({
+        "schema_version": 1,
+        "spec":"path", "name":"string", "destination":"path",
+        "spec_digest":"string", "ledger_digest":"string|null", "base_digest":"string",
+        "candidates":"path|null", "candidates_digest":"string|null",
+        "digest":"string", "blocked":"boolean",
+        "items":"array<{action:create|update|unchanged|conflict|review|synthesize,source:string,source_digest:string,destination:string,instructions:path|null,before_digest:string|null,after_digest:string|null,diff:string|null}>"
+    });
     json!({
         "body":{"id":"string","body":"string"},
         "outline":{"id":"string","trust_tier":"string","headings":"array<{line:integer,level:integer,text:string}>"},
@@ -130,6 +149,11 @@ fn output_record_contracts() -> Value {
         "diagnostic-summary": {"schema_version":1,"examined":"integer","displayed":"integer","omitted":"integer","provenance_only":"integer"},
         "format-file": {"schema_version":1,"path":"path","applied":"boolean","diff":"string|null"},
         "format-summary": {"schema_version":1,"files":"integer","applied":"boolean"},
+        "transfer-validate": {"schema_version":1,"spec":"path","outcome":"string"},
+        "transfer-status": transfer,
+        "transfer-plan": transfer,
+        "transfer-apply": {"schema_version":1,"spec":"path","outcome":"string"},
+        "transfer-recover": {"schema_version":1,"spec":"path","outcome":"string"},
         "changeset-file": {"path":"path","operation":"create|replace|remove","before_bytes":"integer|null","after_bytes":"integer|null","diff":"string|null"},
         "context-token": {"root":"path","bundle":"string|null","token":"string; opaque stateless receipt, not a credential"},
         "context-check": {"valid":"boolean","root":"path","context_digest":"string","state_digest":"string","operations":"array<string>"},
@@ -209,7 +233,7 @@ fn output_record_contracts() -> Value {
 }
 
 /// Build the `{"kind":"command",...}` record for one leaf command.
-fn command_record(full_name: &str, cmd: &ClapCommand) -> Result<Value> {
+fn command_record(full_name: &str, cmd: &ClapCommand, aliases: &[String]) -> Result<Value> {
     let okf_core::operation::Metadata {
         group,
         mutates,
@@ -289,6 +313,7 @@ fn command_record(full_name: &str, cmd: &ClapCommand) -> Result<Value> {
     Ok(json!({
         "kind": "command",
         "name": full_name,
+        "aliases": aliases,
         "group": group,
         "capabilities": {"scope":crate::cli::supports_scope(full_name),"revision":crate::cli::supports_revision(full_name),"catalog":crate::cli::supports_catalog(full_name),"guidance":crate::cli::supports_guidance(full_name),"context":crate::cli::supports_context(full_name),"selection":crate::cli::supports_selection(full_name)},
         "mutates": mutates,
@@ -352,7 +377,12 @@ fn effects(name: &str, mutates: bool) -> Value {
     };
     let mutation_coordination = matches!(
         name,
-        "changeset plan" | "changeset apply" | "changeset recover"
+        "transfer plan"
+            | "transfer status"
+            | "transfer validate"
+            | "changeset plan"
+            | "changeset apply"
+            | "changeset recover"
     ) || mutates;
     // Working-tree reads may create the stable coordination inode before taking a
     // shared publication lock. They do not stage or publish authored content.
@@ -391,7 +421,7 @@ fn effects(name: &str, mutates: bool) -> Value {
     json!({
         "authored_bundle_writes":authored,
         "bundle_reads":match name {
-            "read" | "query" => json!(true),
+            "read" | "query" | "transfer validate" | "transfer status" | "transfer plan" | "transfer apply" | "transfer recover" => json!(true),
             "render" => json!(false),
             _ => Value::Null,
         },
@@ -403,6 +433,8 @@ fn effects(name: &str, mutates: bool) -> Value {
         "coordination_metadata_writes":mutation_coordination || read_coordination,
         "temporary_staging_writes":mutation_coordination,
         "external_output_file_writes":match name {
+            "transfer plan" => json!(true),
+            "transfer apply" | "transfer recover" => json!({"when":"transfer journal or ledger update"}),
             "learn export" => json!({"when":{"confirm":"present"}}),
             "lint" => json!({"when":{"write-baseline":"present"}}),
             "doctor" => json!({"when":{"migration-plan":"present"}}),

@@ -4,6 +4,7 @@ audience: user
 uses:
 - /commands/bundle-context
 - /commands/query
+- /commands/transfer-plan
 - /commands/show
 explains:
 - /concepts/ontology-and-relationships
@@ -217,3 +218,52 @@ A complete outbound result establishes reachability along the requested chain. U
 documents with malformed YAML may remain unread. Malformed YAML in a reached document fails
 the read. Use `okf validate product --profile bundle` to check bundle-wide health.
 For all flags and output records, see [okf query](../commands/query.md).
+
+## Publish the defects reached by a query
+
+Suppose the release team wants a separate list of open blockers. Ask the agent to inspect the
+team’s bundle and reuse the [existing query](../.okf-bundle/examples/save-and-run-queries/product/okf-bundle.yaml)
+named `all-open-blockers`. It starts with a list of features and follows incoming `blocks`
+relationships to open defects. The last hop selects the defects. The starting features and
+the triage notes stay in the product bundle.
+
+Try this in a disposable copy of the same example directory. Give the receiving bundle a
+`ReleaseRisk` type. The team wants a title and an explanation, with no internal triage links.
+
+**File: `release/ontology.yaml`**
+
+```yaml
+okf_ontology: '0.1'
+concepts:
+  ReleaseRisk: {}
+```
+
+**File: `risks.yaml`**
+
+```yaml
+version: 1
+name: release-risks
+sources:
+  - bundle: product
+    query: all-open-blockers
+destination: {bundle: release}
+mappings:
+  - from: Defect
+    to: ReleaseRisk
+    fields:
+      title: {from: title}
+```
+
+```sh
+okf transfer plan risks.yaml --output risk-plan.json
+```
+
+Look for a single proposed `ReleaseRisk` at `defects/csv`. Check the full text in the diff.
+The mapping omits the `blocks` and `triage` metadata. It still copies the entire Markdown body.
+A query’s `select` controls what a reader sees and cannot redact the published document.
+
+The [transfer specification](../reference/transfers.md) names an unversioned query
+with a list or search preset start in one source bundle. It reuses that query’s `steps`,
+including relationship and endpoint filters. For a starting concept supplied at runtime,
+a cross-bundle traversal or a version 2 passage selection, an agent can run the query separately
+and use [guidance-driven publishing](transfer-between-bundles.md#repeat-a-process-with-guidance).

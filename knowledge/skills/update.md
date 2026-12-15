@@ -43,6 +43,10 @@ The workflow connects [stale](../commands/stale.md), [affected](../commands/affe
 [docs](../commands/docs.md). Meaningful rewrites route to
 [review-verify](review-verify.md).
 
+For a concept managed by a [transfer specification](../reference/transfers.md), check
+[transfer status](../commands/transfer-status.md) first. Direct edits to the destination can
+block the next transfer. Coordinate changes with the source owner and review a new plan.
+
 When outbound metadata changes, inspect `links --details --json` and compare occurrence paths,
 kinds, inverse labels and attributes rather than only deduplicated targets.
 

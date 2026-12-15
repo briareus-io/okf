@@ -16,6 +16,15 @@
 - [bundle context](../../../references/commands/bundle-context.md)
 - [bundle resource list](../../../references/commands/bundle-resource-list.md)
 - [bundle resource show](../../../references/commands/bundle-resource-show.md)
+- [list](../../../references/commands/list.md)
+- [query](../../../references/commands/query.md)
+- [backlinks](../../../references/commands/backlinks.md)
+- [ontology list](../../../references/commands/ontology-list.md)
+- [ontology show](../../../references/commands/ontology-show.md)
+- [changeset plan](../../../references/commands/changeset-plan.md)
+- [transfer validate](../../../references/commands/transfer-validate.md)
+- [transfer status](../../../references/commands/transfer-status.md)
+- [transfer plan](../../../references/commands/transfer-plan.md)
 
 ## check
 
@@ -32,6 +41,10 @@
 - [add](../../../references/commands/add.md)
 - [edit](../../../references/commands/edit.md)
 - [refresh](../../../references/commands/refresh.md)
+- [changeset apply](../../../references/commands/changeset-apply.md)
+- [changeset recover](../../../references/commands/changeset-recover.md)
+- [transfer apply](../../../references/commands/transfer-apply.md)
+- [transfer recover](../../../references/commands/transfer-recover.md)
 
 ## render
 

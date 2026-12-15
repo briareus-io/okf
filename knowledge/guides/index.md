@@ -31,6 +31,7 @@ For a guided introduction, [tour the live manual](tour-the-bundle.md) and trace 
 ## Share and consume bundles
 
 - [Work with multiple bundles](work-with-multiple-bundles.md) — Register local bundles and request cross-bundle examination deliberately.
+- [Transfer knowledge between bundles](transfer-between-bundles.md) — Push or pull approved updates using a saved query, bundle guidance or a repeatable specification.
 - [Consume remote bundles](remote-dependencies.md) — Plan, review, and accept locked Git dependencies.
 
 For installation and a minimal example, start with [getting started](../getting-started/index.md).

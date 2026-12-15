@@ -11,7 +11,7 @@ sources:
 ---
 # CLI globals and record contracts
 
-Generated from `okf schema` for CLI 0.7.1. See the [command index](../commands/index.md) for individual arguments and [command contracts](command-contracts.md) for shared behavior.
+Generated from `okf schema` for CLI 0.7.2. See the [command index](../commands/index.md) for individual arguments and [command contracts](command-contracts.md) for shared behavior.
 
 Commands with a human form accept global `--json` for NDJSON; `schema` is always NDJSON. Most bundle-aware commands take an optional trailing `bundle` path or a separate `--bundle-id` selector; `format` uses `--bundle <path>` and an optional concept ID positional. Selection uses explicit path or ID, `$OKF_BUNDLE` (path), registered containing bundle, configured default, sole catalog entry, then uncataloged cwd. Catalog registration alone does not extend examination scope. Meta commands have no bundle, and `source-scan` takes an explicit arbitrary directory.
 
@@ -48,7 +48,7 @@ Commands in the same row accept the same global options.
 | <a id="options-for-init"></a>`init` | `--bundle-id`, `--catalog`, `--guidance`, `--json` |
 | <a id="options-for-changeset-recover"></a>`changeset recover` | `--bundle-id`, `--catalog`, `--guidance`, `--json`, `--selection` |
 | <a id="options-for-bundle-select"></a>`bundle select`, <a id="options-for-catalog-sync"></a>`catalog sync` | `--bundle-id`, `--catalog`, `--json` |
-| <a id="options-for-catalog"></a>`catalog` | `--catalog`, `--json` |
+| <a id="options-for-catalog"></a>`catalog`, <a id="options-for-transfer-apply"></a>`transfer apply`, <a id="options-for-transfer-plan"></a>`transfer plan`, <a id="options-for-transfer-recover"></a>`transfer recover`, <a id="options-for-transfer-status"></a>`transfer status`, <a id="options-for-transfer-validate"></a>`transfer validate` | `--catalog`, `--json` |
 | <a id="options-for-learn-disable"></a>`learn disable`, <a id="options-for-learn-draft"></a>`learn draft`, <a id="options-for-learn-enable"></a>`learn enable`, <a id="options-for-learn-export"></a>`learn export`, <a id="options-for-learn-purge"></a>`learn purge`, <a id="options-for-learn-report"></a>`learn report`, <a id="options-for-learn-status"></a>`learn status`, <a id="options-for-render"></a>`render`, <a id="options-for-schema"></a>`schema`, <a id="options-for-source-scan"></a>`source-scan`, <a id="options-for-version"></a>`version` | `--json` |
 
 ## Extension record contracts
@@ -813,6 +813,74 @@ Find the record kind in the command’s JSON output, then look up its fields bel
 ```json
 {
   "evidence": "array<object>"
+}
+```
+
+### transfer-apply
+
+```json
+{
+  "outcome": "string",
+  "schema_version": 1,
+  "spec": "path"
+}
+```
+
+### transfer-plan
+
+```json
+{
+  "base_digest": "string",
+  "blocked": "boolean",
+  "candidates": "path|null",
+  "candidates_digest": "string|null",
+  "destination": "path",
+  "digest": "string",
+  "items": "array<{action:create|update|unchanged|conflict|review|synthesize,source:string,source_digest:string,destination:string,instructions:path|null,before_digest:string|null,after_digest:string|null,diff:string|null}>",
+  "ledger_digest": "string|null",
+  "name": "string",
+  "schema_version": 1,
+  "spec": "path",
+  "spec_digest": "string"
+}
+```
+
+### transfer-recover
+
+```json
+{
+  "outcome": "string",
+  "schema_version": 1,
+  "spec": "path"
+}
+```
+
+### transfer-status
+
+```json
+{
+  "base_digest": "string",
+  "blocked": "boolean",
+  "candidates": "path|null",
+  "candidates_digest": "string|null",
+  "destination": "path",
+  "digest": "string",
+  "items": "array<{action:create|update|unchanged|conflict|review|synthesize,source:string,source_digest:string,destination:string,instructions:path|null,before_digest:string|null,after_digest:string|null,diff:string|null}>",
+  "ledger_digest": "string|null",
+  "name": "string",
+  "schema_version": 1,
+  "spec": "path",
+  "spec_digest": "string"
+}
+```
+
+### transfer-validate
+
+```json
+{
+  "outcome": "string",
+  "schema_version": 1,
+  "spec": "path"
 }
 ```
 

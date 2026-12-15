@@ -52,6 +52,12 @@ sources:
   kind: git-path
 - resource: crates/okf-core/src/mutate/refresh.rs
   kind: git-path
+- resource: crates/okf-core/src/transfer/mod.rs
+  kind: git-path
+- resource: crates/okf-core/src/transfer/state.rs
+  kind: git-path
+- resource: crates/okf-cli/src/commands/transfer.rs
+  kind: git-path
 - resource: crates/okf-cli/src/main.rs
   kind: git-path
 - resource: crates/okf-cli/src/structured.rs
@@ -220,6 +226,23 @@ The write gate reports `write-gate-incomplete` when an out-of-bundle
 typed reference target cannot be checked. Explicit dependent-bundle
 examination for a shared ontology does not imply ordinary cross-bundle
 reference traversal.
+
+## transfer module
+
+[Specification-driven transfer](../../reference/transfers.md) reads selected source concepts
+and prepares one destination changeset. The CLI supplies its existing saved-query evaluator.
+The [direction decision](../decisions/transfer-direction.md) explains why `push`, `pull` and
+`publish` all resolve to the same operation and leave the source concepts intact.
+The core maps whole concepts, reconciles the private transfer ledger and checks the reviewed
+plan against current inputs. Agents supply candidate Markdown when the mapping calls for synthesis.
+
+The destination transaction and the transfer ledger can live on separate filesystems.
+The core records the pending plan before applying the changeset. During
+[recovery](../../commands/transfer-recover.md), the recorded file digests distinguish a committed
+destination from a rollback or intervening edits. Keep this recovery path separate from ordinary
+changeset recovery so a destination journal cannot be mistaken for the transfer ledger.
+
+Location: `crates/okf-core/src/transfer`.
 
 ## okf-cli crate
 

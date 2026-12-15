@@ -241,7 +241,17 @@ fn run_docs(check: bool) {
             "# okf {name}\n\n{}\n\n```sh\nokf {name} {example}\n```\n\n",
             cmd["summary"].as_str().unwrap_or("")
         );
-        let _ = writeln!(card, "{}\n", args_table(cmd));
+        let aliases = cmd["aliases"]
+            .as_array()
+            .expect("command aliases")
+            .iter()
+            .map(|alias| format!("`okf {}`", alias.as_str().unwrap()))
+            .collect::<Vec<_>>();
+        let mut arguments = args_table(cmd);
+        if !aliases.is_empty() {
+            let _ = write!(arguments, "\n\n**Aliases** {}", aliases.join(", "));
+        }
+        let _ = writeln!(card, "{arguments}\n");
         card.push_str("## JSON output\n\n");
         let stream = cmd["output"]["stream"].as_str().expect("record kinds");
         let record = |kind: &str| {
@@ -302,7 +312,7 @@ fn run_docs(check: bool) {
             "cli-contracts.md#global-arguments)",
             &format!("cli-contracts.md#options-for-{stem})"),
         );
-        artifacts.push((path, replace_argument_table(&body, &args_table(cmd))));
+        artifacts.push((path, replace_argument_table(&body, &arguments)));
     }
 
     // Generated bundle pages follow the same presentation policy as authored pages.
@@ -693,6 +703,9 @@ fn command_example(name: &str) -> &'static str {
         "affected" => "knowledge --changed policies/review",
         "diff" => "HEAD knowledge",
         "computation check" => "computations/monthly-total knowledge --json",
+        "transfer validate" | "transfer status" | "transfer recover" => "transfer.yaml",
+        "transfer plan" => "transfer.yaml --output plan.json",
+        "transfer apply" => "plan.json --expect REVIEWED_DIGEST",
         "changeset plan" => "knowledge --from @changes.yaml",
         "changeset apply" => "knowledge --from @changes.yaml --dry-run",
         "add" => "policies/review knowledge --type Policy --title Review --dry-run",
@@ -784,6 +797,21 @@ fn command_guidance(name: &str) -> &'static str {
             "Planning obtains and reports an exact candidate without accepting it. Apply rechecks plan inputs and accepts that reviewed commit \
             without re-resolving the upstream ref. Dependency update scope and consumer impact scope are distinct. \
             Incomplete-impact acceptance never overrides compatibility, integrity, or stale-input failures."
+        }
+        "transfer validate" => {
+            "Check source selection and destination mappings. Validation can succeed even when conflicts block a transfer. Check [status](transfer-status.md) before planning."
+        }
+        "transfer status" => {
+            "Compare current sources and destinations with the private ledger. Inspect blocked and each item even on exit 0. A status digest cannot authorize apply."
+        }
+        "transfer plan" => {
+            "Keep the plan private. Check blocked even on exit 0. For synthesize items, supply a JSON file with --candidates and save a new plan. Review the final diff before [applying](transfer-apply.md)."
+        }
+        "transfer apply" => {
+            "This writes whole destination concepts and updates the private ledger. Replace REVIEWED_DIGEST with digest from the accepted [plan](transfer-plan.md). Keep any candidates file unchanged. After interruption use [transfer recover](transfer-recover.md)."
+        }
+        "transfer recover" => {
+            "Use the original specification after an interrupted [apply](transfer-apply.md). Recovery can roll back destination files or complete the ledger update. Preserve pending state if recovery reports a conflict."
         }
         "changeset plan" => {
             "Preview the [change document](../changeset-input.md) and inspect its per-file changes. Save the base digest for `changeset apply --expect` with the same document and scope."
@@ -1032,6 +1060,10 @@ fn replace_argument_table(body: &str, table: &str) -> String {
     let (_, after) = section
         .split_once("\n\n")
         .expect("content after command arguments");
+    let after = after
+        .strip_prefix("**Aliases** ")
+        .and_then(|rest| rest.split_once("\n\n"))
+        .map_or(after, |(_, tail)| tail);
     format!("{before}\n## Arguments\n\n{table}\n\n{after}")
 }
 
@@ -1409,21 +1441,14 @@ fn validate_command(snippet: &str, commands: &[&Value], path: &str, errors: &mut
         return;
     }
 
-    let matched = commands
-        .iter()
-        .filter_map(|command| {
-            let parts: Vec<&str> = command["name"].as_str()?.split_whitespace().collect();
-            (tokens.get(1..1 + parts.len()) == Some(parts.as_slice())).then_some((*command, parts))
-        })
-        .max_by_key(|(_, parts)| parts.len());
-    let Some((command, command_parts)) = matched else {
+    let Some((command, part_count)) = match_command(&tokens, commands) else {
         errors.push(format!("{path}: unknown command snippet `{snippet}`"));
         return;
     };
 
     // A bare command name is a prose mention. Once arguments appear, the snippet is
     // an invocation and must provide all required positionals, flags, and values.
-    if tokens.len() == 1 + command_parts.len() {
+    if tokens.len() == 1 + part_count {
         return;
     }
 
@@ -1438,7 +1463,7 @@ fn validate_command(snippet: &str, commands: &[&Value], path: &str, errors: &mut
         .count();
     let mut positional_tokens = Vec::new();
     let mut seen_flags = Vec::new();
-    let mut index = 1 + command_parts.len();
+    let mut index = 1 + part_count;
 
     while index < tokens.len() {
         let token = tokens[index];
@@ -1520,19 +1545,29 @@ fn validate_command(snippet: &str, commands: &[&Value], path: &str, errors: &mut
     }
 }
 
-fn command_name<'a>(snippet: &str, commands: &[&'a Value]) -> Option<&'a str> {
-    let tokens: Vec<&str> = snippet.split_whitespace().collect();
+/// Match both canonical command paths and their visible aliases against one argument contract.
+fn match_command<'a>(tokens: &[&str], commands: &[&'a Value]) -> Option<(&'a Value, usize)> {
+    if tokens.first() != Some(&"okf") {
+        return None;
+    }
     commands
         .iter()
-        .filter_map(|command| {
-            let name = command["name"].as_str()?;
-            let parts: Vec<&str> = name.split_whitespace().collect();
-            (tokens.first() == Some(&"okf")
-                && tokens.get(1..1 + parts.len()) == Some(parts.as_slice()))
-            .then_some((name, parts.len()))
+        .flat_map(|&command| {
+            std::iter::once(&command["name"])
+                .chain(command["aliases"].as_array().into_iter().flatten())
+                .filter_map(move |spelling| {
+                    let parts: Vec<_> = spelling.as_str()?.split_whitespace().collect();
+                    tokens[1..]
+                        .starts_with(&parts)
+                        .then_some((command, parts.len()))
+                })
         })
-        .max_by_key(|(_, parts)| *parts)
-        .map(|(name, _)| name)
+        .max_by_key(|(_, len)| *len)
+}
+
+fn command_name<'a>(snippet: &str, commands: &[&'a Value]) -> Option<&'a str> {
+    let tokens: Vec<_> = snippet.split_whitespace().collect();
+    match_command(&tokens, commands)?.0["name"].as_str()
 }
 
 fn placeholder_name(token: &str) -> Option<&str> {
@@ -1792,6 +1827,19 @@ mod tests {
                 .unwrap_err()
                 .contains("unknown")
         );
+    }
+
+    #[test]
+    fn command_aliases_reuse_the_canonical_contract() {
+        let mut transfer = command("transfer plan", "query");
+        transfer["aliases"] = serde_json::json!(["pull plan"]);
+        assert_eq!(
+            command_name("okf pull plan", &[&transfer]),
+            Some("transfer plan")
+        );
+        let mut errors = Vec::new();
+        validate_command("okf pull plan --typo", &[&transfer], "example", &mut errors);
+        assert!(errors.iter().any(|e| e.contains("--typo")));
     }
 
     #[test]

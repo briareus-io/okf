@@ -1,12 +1,16 @@
 ---
 name: reorganize
-description: Plan and move OKF concepts while rebasing portable body links and standard internal source resources, preserving opaque artifacts and validating indexes. Use for path/layout refactors, not content rewrites.
+description: Plan and move OKF concepts while rebasing portable body links and standard internal source resources, preserving opaque artifacts and validating indexes. Use for path/layout refactors, not content rewrites. Use publish for pushes and ingest for pulls between bundles.
 ---
 
 # Reorganize an OKF bundle
 
 The [operational-bundle example](../init/references/operational-bundle.md) shows ordered batch
 edits and moves for temporary records while keeping authored record IDs separate from paths.
+
+Before moving a transferred concept or its source, identify affected
+[transfer](../../references/transfer/workflow.md) mappings. A path change can break identity. Report
+any required reconciliation separately.
 
 ## Shared operating protocol
 

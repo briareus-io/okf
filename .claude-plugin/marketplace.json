@@ -3,12 +3,12 @@
   "owner": {
     "name": "Andrey Batyuk"
   },
-  "description": "OKF agent skills for creating, migrating, querying, validating, and maintaining knowledge bundles.",
+  "description": "OKF agent skills for maintaining knowledge bundles and transferring selected knowledge between them.",
   "plugins": [
     {
       "name": "okf",
       "source": "./plugins/okf",
-      "description": "OKF v0.2 bundle tooling: agent skills that drive the `okf` CLI to create, migrate, retrieve, verify, repair, update, and reorganize knowledge bundles."
+      "description": "Use the okf CLI to create, migrate, ingest, retrieve, verify, repair, update, and reorganize OKF v0.2 knowledge, or push and pull selected knowledge between bundles."
     }
   ]
 }

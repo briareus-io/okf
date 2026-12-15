@@ -42,3 +42,7 @@ The workflow connects [list](../commands/list.md), [graph](../commands/graph.md)
 For moves that change section consumers, use [affected](../commands/affected.md) with
 `--heading-consumers` to find affected references and saved queries. Inspect coverage gaps
 and rerun affected queries with their original inputs and scope.
+
+Check [transfer identities](../reference/transfers.md#map-fields-and-identities) before
+moving a published concept or its source. A rename can change the destination ID or leave the
+transfer ledger pointing at a missing concept.

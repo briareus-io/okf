@@ -1,9 +1,9 @@
 ---
 name: ingest
-description: Research a repository or directory and author grounded OKF v0.2 concepts with standard provenance. Use for source-code or mixed-artifact research; use migrate for pre-written docs and init for an empty bundle.
+description: Pull selected knowledge into an OKF bundle from another bundle, or research source code and mixed artifacts to create grounded concepts. Supports ad-hoc pulls, bundle guidance and reusable transfer specifications. Use publish for outgoing pushes.
 ---
 
-# Research and ingest a repository
+# Ingest knowledge into an OKF bundle
 
 ## Shared operating protocol
 
@@ -13,6 +13,28 @@ and authoring conventions.
 
 [Scan a repository](../../references/commands/source-scan.md) · [Create a sourced concept](../../references/commands/add.md) · [Check the resulting bundle](../../references/commands/validate.md).
 See the [command index](references/cli.md) for other operations.
+
+## Pull from an existing OKF bundle
+
+Start with the receiving bundle's needs, ontology and preferred workflow. Check the source's
+disclosure rules and identity before bringing in content. Use the
+[shared transfer workflow](../../references/transfer/workflow.md) for all bundle pulls.
+Leave every source intact. Removal or retirement is a separate operation.
+
+- For an ad-hoc pull, take the selection from the request and use ordinary destination edits.
+- For a guidance-driven pull, select the receiving workflow and check source guidance.
+  See the [project reporting example](../../references/transfer/guidance.md).
+- For a named specification, follow the [formal procedure](../../references/transfer/formal.md).
+  Keep the declared source and destination in that order.
+
+Only formal transfers need a specification and ledger. Use [publish](../publish/SKILL.md)
+for an outgoing push, [migrate](../migrate/SKILL.md) for legacy documents and
+[init](../init/SKILL.md) for a new empty bundle.
+
+## Research a repository or directory
+
+The rest of this skill applies to external source material. For an existing OKF bundle,
+use targeted OKF queries and the transfer workflow above.
 
 Use `okf source-scan <directory>` when an inventory is needed, scoped to the relevant source
 directory. Use normal code-search tools on that external source, but query existing bundle content

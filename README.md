@@ -46,6 +46,9 @@ okf validate mybundle
 
 - [Getting started](knowledge/getting-started/index.md): installation and your first bundle.
 - [Task guides](knowledge/guides/index.md): retrieve, model, maintain, reorganize, and automate.
+- [Transfer knowledge between bundles](knowledge/guides/transfer-between-bundles.md). Push with the
+  publish skill or pull with ingest. The CLI accepts `push`, `pull` and `publish` as aliases for
+  `okf transfer`. Each preserves the source and follows the same mapping to the destination.
 - [Concepts](knowledge/concepts/index.md): provenance, verification, ontology, and scope.
 - [CLI commands](knowledge/commands/index.md) and [shared reference](knowledge/reference/index.md).
 - [Agent workflows](knowledge/skills/index.md): choose the skill for your task.

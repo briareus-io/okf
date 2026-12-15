@@ -19,6 +19,9 @@ A product overview refers to a retention rule owned by a policy team. You can ke
 team's knowledge in a separate bundle and still inspect the relationship. The product overview can
 tell you a policy exists. The policy team’s own record supplies the retention period.
 
+If the product team needs a separate summary it can distribute with its own bundle, see
+[Transfer knowledge between bundles](transfer-between-bundles.md).
+
 Use a disposable copy of the
 [two-team workspace](../.okf-bundle/examples/work-with-multiple-bundles/README.md). Run the commands
 from the directory containing its catalog. The catalog gives each team a stable identity even if its

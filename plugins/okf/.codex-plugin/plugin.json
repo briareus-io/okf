@@ -1,6 +1,6 @@
 {
   "name": "okf",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "description": "Agent skills for working with Open Knowledge Format (OKF) bundles using the okf CLI.",
   "author": {
     "name": "Andrey Batyuk"
@@ -10,7 +10,7 @@
   "interface": {
     "displayName": "OKF",
     "shortDescription": "Build and maintain Open Knowledge Format bundles.",
-    "longDescription": "Create, migrate, retrieve, verify, repair, update, and reorganize OKF v0.2 bundles through the okf CLI.",
+    "longDescription": "Create, migrate, ingest, retrieve, verify, repair, update, and reorganize OKF v0.2 knowledge. Push or pull selected concepts between bundles with the same or different ontologies. Transfers leave the source intact.",
     "developerName": "Andrey Batyuk",
     "category": "Productivity",
     "capabilities": [
@@ -21,7 +21,7 @@
     "defaultPrompt": [
       "Create an OKF bundle for this project.",
       "Ingest this repository into an OKF bundle.",
-      "Update the OKF bundle for recent code changes."
+      "Publish approved updates from my personal OKF bundle to the portfolio bundle."
     ]
   }
 }

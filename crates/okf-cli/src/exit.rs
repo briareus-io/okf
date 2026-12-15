@@ -35,6 +35,10 @@ pub fn run() -> i32 {
             || matches!(
                 &cli.command,
                 crate::cli::Command::Changeset(crate::cli::ChangeSetCmd::Recover(_))
+                    | crate::cli::Command::Transfer(
+                        crate::cli::TransferCmd::Apply { .. }
+                            | crate::cli::TransferCmd::Recover { .. }
+                    )
             );
         let version = if matches!(
             &cli.command,
@@ -180,6 +184,17 @@ pub(crate) fn command_name(command: &crate::cli::Command) -> String {
                 },
             }
         ),
+        Command::Transfer(sub) => {
+            use crate::cli::TransferCmd;
+            match sub {
+                TransferCmd::Validate { .. } => "transfer validate",
+                TransferCmd::Status { .. } => "transfer status",
+                TransferCmd::Plan { .. } => "transfer plan",
+                TransferCmd::Apply { .. } => "transfer apply",
+                TransferCmd::Recover { .. } => "transfer recover",
+            }
+            .into()
+        }
         Command::Changeset(sub) => format!(
             "changeset {}",
             match sub {

@@ -9,6 +9,7 @@ description = "Deterministic OKF harness logic (the hands)."
 [dependencies]
 # Front-loaded so later waves (graph/check/mutate/render/fingerprint/ontology) never churn deps.
 # Git is NOT a library dependency — okf-core shells out to the `git` CLI via ports::git.
+tempfile.workspace = true
 serde.workspace = true
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 yaml_serde.workspace = true
@@ -24,9 +25,6 @@ toml.workspace = true
 
 # Network fingerprints (`url` source kind) — optional, gated behind `url-sources`.
 ureq = { version = "3", optional = true }
-
-[dev-dependencies]
-tempfile.workspace = true
 
 [features]
 default = []

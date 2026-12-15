@@ -5,6 +5,9 @@ description: Author and maintain optional local ontology rules, reusable nested 
 
 # Manage the tool-local ontology
 
+When changing a type used by a [transfer](../../references/transfer/workflow.md), check its field mappings against
+the proposed ontology and report incompatible mappings.
+
 ## Shared operating protocol
 
 Read and follow the [shared OKF protocol](../../references/bundle-context.md) before CLI-dependent

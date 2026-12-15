@@ -5,6 +5,9 @@ description: Review OKF concepts against their declared sources and append docum
 
 # Review and verify concepts
 
+For a [transfer](../../references/transfer/workflow.md), compare the selection against delivered claims, check
+lineage and disclosure restrictions, and distinguish delivery from verification.
+
 ## Shared operating protocol
 
 Read and follow the [shared OKF protocol](../../references/bundle-context.md) before CLI-dependent
