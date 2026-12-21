@@ -1,7 +1,7 @@
 {
   "name": "okf",
   "description": "Create, migrate, ingest, retrieve, verify, repair, update, and reorganize OKF v0.2 knowledge with the separately installed okf CLI. Push or pull selected concepts between bundles with the same or different ontologies. Transfers leave the source intact.",
-  "version": "0.7.2",
+  "version": "0.7.3",
   "author": {
     "name": "Andrey Batyuk"
   },

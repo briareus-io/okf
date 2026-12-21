@@ -724,6 +724,7 @@ fn build_catalog_graph_impl(
     };
     let mut bundles = BTreeMap::new();
     let mut ontologies = BTreeMap::new();
+    let mut verified_files = BTreeMap::new();
     let priority = source.map(|raw| CatalogGraph::default().target(context, raw));
     if let Some(target) = &priority
         && !requested.contains(&target.bundle)
@@ -771,13 +772,14 @@ fn build_catalog_graph_impl(
                 let n = bundle.concepts.len();
                 (bundle, n)
             };
-            (
-                bundle,
-                crate::bundle::remote::origin(&entry.root)?
-                    .and_then(|o| o.commit)
-                    .map_or_else(|| "working-tree".into(), |c| format!("git:{c}")),
-                eligible,
-            )
+            let version = match crate::bundle::remote::verified_files(&entry.root)? {
+                Some((commit, files)) => {
+                    verified_files.insert(id.clone(), files);
+                    format!("git:{commit}")
+                }
+                None => "working-tree".into(),
+            };
+            (bundle, version, eligible)
         };
         examination.examined_documents += bundle.concepts.len();
         examination.eligible_documents += eligible;
@@ -827,6 +829,7 @@ fn build_catalog_graph_impl(
                     entries: &entries,
                     scope: &requested,
                     bundles: &bundles,
+                    verified_files: &verified_files,
                 },
                 &entries[id].root,
                 &source,
@@ -1183,6 +1186,7 @@ impl<'a> LocalOutgoing<'a> {
                 entries: &self.entries,
                 scope: &self.scope,
                 bundles: &self.bundles,
+                verified_files: &BTreeMap::new(),
             },
             &self.bundles.values().next().expect("primary bundle").0.root,
             node,
@@ -1356,6 +1360,7 @@ fn target_for_path(
 }
 #[derive(Clone, Copy)]
 struct ResolutionContext<'a> {
+    verified_files: &'a BTreeMap<String, BTreeSet<PathBuf>>,
     entries: &'a BTreeMap<String, CatalogEntry>,
     scope: &'a BTreeSet<String>,
     bundles: &'a BTreeMap<String, (Bundle, String)>,
@@ -1369,6 +1374,7 @@ fn resolve_edge(
     declared: Option<&BundleRef>,
 ) -> Edge {
     let ResolutionContext {
+        verified_files,
         entries,
         scope,
         bundles,
@@ -1535,7 +1541,14 @@ fn resolve_edge(
             } else if let Some((_, version)) = bundles.get(&entry.id) {
                 let exists = version.strip_prefix("git:").map_or_else(
                     || path.is_file(),
-                    |rev| historical_bytes(&entry.root, path, rev).is_some(),
+                    |rev| {
+                        // The graph already verified these files at this bundle version.
+                        // Keep Git semantics for other revisions and non-materialized entries.
+                        verified_files
+                            .get(&entry.id)
+                            .is_some_and(|files| files.contains(rel))
+                            || historical_bytes(&entry.root, path, rev).is_some()
+                    },
                 );
                 if exists {
                     EdgeStatus::Resolved
@@ -1713,6 +1726,7 @@ pub fn resolve_reference(
             entries: &entries,
             scope: &requested,
             bundles: &bundles,
+            verified_files: &BTreeMap::new(),
         },
         &source,
         source_root.unwrap_or(&context.primary.root),

@@ -1752,6 +1752,14 @@ pub(crate) fn origin_with_cache(
     Ok(verified_managed_origin(root, cache)?.map(|(origin, _)| origin))
 }
 
+/// Return the commit and bundle-relative files from one verified managed snapshot.
+pub(crate) fn verified_files(root: &Path) -> Result<Option<(String, BTreeSet<PathBuf>)>> {
+    Ok(
+        immutable_file_digests(root, &CacheLocation(Some(cache_root()?)))?
+            .map(|(commit, files)| (commit, files.into_keys().collect())),
+    )
+}
+
 /// Expected raw-byte digests from the verified Git objects under a managed bundle root.
 pub(crate) fn immutable_file_digests(
     root: &Path,

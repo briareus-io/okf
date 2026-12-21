@@ -344,3 +344,55 @@ fn historical_search_expansion_reuses_reader_for_targets_outside_scan_window() {
     );
     assert!(calls.len() < 15, "{calls:?}");
 }
+
+#[test]
+fn baseline_lint_reuses_verified_artifact_membership() {
+    let fixture = Fixture::new();
+    let cache = tempfile::tempdir().unwrap();
+    let root = fixture.root();
+    for index in 0..20 {
+        std::fs::write(
+            root.join(format!("knowledge/n{index}.md")),
+            format!("---\ntype: Note\n---\n[Evidence](proof{index}.txt)\n"),
+        )
+        .unwrap();
+        std::fs::write(root.join(format!("knowledge/proof{index}.txt")), "proof").unwrap();
+    }
+    fixture.git(&["add", "knowledge"]);
+    fixture.git(&[
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.test",
+        "commit",
+        "-qm",
+        "links",
+    ]);
+    std::fs::remove_file(root.join("knowledge/proof0.txt")).unwrap();
+    let output = fixture
+        .command(root)
+        .env("OKF_CACHE_DIR", cache.path())
+        .args([
+            "--bundle-id",
+            "test.notes",
+            "lint",
+            "--baseline-ref",
+            "HEAD",
+            "--fail-on",
+            "never",
+        ])
+        .output()
+        .unwrap();
+    success(&output);
+    let report = String::from_utf8(output.stdout).unwrap();
+    assert!(report.contains("1 introduced"), "{report}");
+    let calls = fixture.calls();
+    let scans = calls
+        .iter()
+        .filter(|call| call.contains("ls-tree -r -z --full-tree"))
+        .count();
+    assert!(
+        (1..20).contains(&scans),
+        "{scans} snapshot scans: {calls:?}"
+    );
+}
