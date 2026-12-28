@@ -15,6 +15,41 @@ pub fn run(ctx: &RuleContext<'_>) -> Vec<Finding> {
     let mut out = Vec::new();
     let resolver = ArtifactResolver::new(&ctx.bundle.root);
     for concept in &ctx.bundle.concepts {
+        // Model paths name bundle files independently of the concept graph.
+        let mut check_model = |field: &str, index: Option<usize>, path: &str| {
+            let resolved = resolver.resolve(None, path);
+            if resolved.exists && resolved.kind == ArtifactKind::Artifact {
+                return;
+            }
+            let location = match index {
+                Some(i) => format!("{field}[{i}]"),
+                None => field.to_owned(),
+            };
+            out.push(Finding {
+                comparison_detail: Some(format!("{field}:{path}")),
+                code: Some("invalid-model-path".into()),
+                message: format!(
+                    "{location} expects an existing bundle artifact, found {path:?} ({})",
+                    resolved.kind.as_str()
+                ),
+                field_path: Some(location),
+                rule: RULE.into(),
+                severity,
+                concept: Some(concept.id.0.clone()),
+            });
+        };
+        if let Some(path) = concept.frontmatter.get_str("model_path") {
+            check_model("model_path", None, path);
+        }
+        if let Some(yaml_serde::Value::Sequence(models)) =
+            concept.frontmatter.get("executable_models")
+        {
+            for (i, model) in models.iter().enumerate() {
+                if let Some(path) = model.as_str() {
+                    check_model("executable_models", Some(i), path);
+                }
+            }
+        }
         let raw = raw_links(concept, ctx.ontology);
         for target in ctx.graph.outbound(&concept.id.0) {
             if ctx.graph.exists(&target.0) {

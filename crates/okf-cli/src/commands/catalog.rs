@@ -1424,10 +1424,11 @@ pub(super) fn run_lint_scoped(
                 }
             }
         }
-        // The qualified resolver owns all broken-reference diagnostics; the single-root
+        // The qualified resolver owns graph edges, excluding local model paths; the single-root
         // graph would normalize above-root references into unrelated local IDs.
         findings.retain(|f| {
-            f.rule != "broken-link" && f.code.as_deref() != Some("metadata-reference-missing")
+            (f.rule != "broken-link" || f.code.as_deref() == Some("invalid-model-path"))
+                && f.code.as_deref() != Some("metadata-reference-missing")
         });
         failed |= meets_threshold(&findings, fail_on);
         for finding in findings {

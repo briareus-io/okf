@@ -29,6 +29,18 @@ okf lint knowledge
 
 Review the reported rules and concepts. With the frontmatter-order rule enabled, `--fix` can reorder frontmatter across the selected bundle. Other findings require review.
 
+## Model paths
+
+The `broken-link` rule checks each string in the top-level `executable_models` list
+and the top-level `model_path` string independently of Markdown links. Both resolve
+from the bundle root. For example, `/models/check.lean` and `models/check.lean`
+refer to the same file even in a nested concept. Each path must resolve to an
+opaque artifact inside the bundle. OKF never executes the file.
+
+A finding identifies the field, including the zero-based index for a list entry.
+JSON includes the code `invalid-model-path` and the corresponding `field_path`.
+Other custom string fields do not automatically acquire path checks.
+
 ## Diagnostic scope
 
 Recursive ontology diagnostics retain the `ontology-violation` rule with concrete field paths

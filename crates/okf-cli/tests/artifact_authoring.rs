@@ -351,3 +351,52 @@ fn put_rejects_symlink_files_and_parents_including_dangling_links() {
     assert!(!project.path().join("missing.json").exists());
     assert!(!project.path().join("new.json").exists());
 }
+
+#[test]
+fn lint_checks_model_paths_independently_of_body_links() {
+    let project = tempfile::tempdir().unwrap();
+    let root = project.path();
+    std::fs::create_dir(root.join("models")).unwrap();
+    std::fs::create_dir(root.join("docs")).unwrap();
+    std::fs::write(root.join("models/check.lean"), "").unwrap();
+    let owner = root.join("docs/owner.md");
+    let content = "---\ntype: Owner\ntitle: Owner\nexecutable_models: [/models/check.lean, /models/typo.lean]\nmodel_path: models/missing.json\nnotes: /models/unrelated.lean\n---\n[Check](../models/check.lean)\n";
+    std::fs::write(&owner, content).unwrap();
+
+    okf(root)
+        .args(["lint", "."])
+        .assert()
+        .code(1)
+        .stdout(contains("broken-link").count(2))
+        .stdout(contains("executable_models[1]"))
+        .stdout(contains("/models/typo.lean"))
+        .stdout(contains("model_path"))
+        .stdout(contains("models/missing.json"));
+
+    std::fs::write(
+        &owner,
+        content
+            .replace(", /models/typo.lean", "")
+            .replace("models/missing.json", "models/check.lean"),
+    )
+    .unwrap();
+    okf(root).args(["lint", "."]).assert().success();
+}
+
+#[test]
+fn catalog_lint_retains_model_diagnostics_for_missing_and_escaping_paths() {
+    let project = tempfile::tempdir().unwrap();
+    let root = project.path();
+    std::fs::write(root.join("okf-catalog.yaml"), "catalog_version: 2\nbundles:\n  test.main:\n    location: {type: directory, path: bundle}\n").unwrap();
+    std::fs::create_dir(root.join("bundle")).unwrap();
+    std::fs::write(root.join("outside.lean"), "").unwrap();
+    std::fs::write(root.join("bundle/owner.md"), "---\ntype: Owner\ntitle: Owner\nexecutable_models: [/missing.lean, ../outside.lean]\n---\n").unwrap();
+
+    okf(root)
+        .args(["--bundle-id", "test.main", "lint", "--json"])
+        .assert()
+        .code(1)
+        .stdout(contains("invalid-model-path").count(2))
+        .stdout(contains("executable_models[0]"))
+        .stdout(contains("executable_models[1]"));
+}
