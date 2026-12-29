@@ -1,6 +1,6 @@
 ---
 name: ingest
-description: Pull selected knowledge into an OKF bundle from another bundle, or research source code and mixed artifacts to create grounded concepts. Supports ad-hoc pulls, bundle guidance and reusable transfer specifications. Use publish for outgoing pushes.
+description: Gather source evidence for a handoff, pull selected knowledge from another OKF bundle, or create grounded concepts from source code and mixed artifacts. Supports ad-hoc pulls, bundle guidance and reusable transfer specifications. Use publish for outgoing pushes.
 ---
 
 # Ingest knowledge into an OKF bundle
@@ -13,6 +13,22 @@ and authoring conventions.
 
 [Scan a repository](../../references/commands/source-scan.md) · [Create a sourced concept](../../references/commands/add.md) · [Check the resulting bundle](../../references/commands/validate.md).
 See the [command index](references/cli.md) for other operations.
+
+## Gather evidence for a handoff
+
+When the request is limited to research or evidence acquisition, use the scoped read steps below
+for the relevant source. Apply source disclosure rules to the handoff audience. Stop after
+delivering the evidence, before any destination edits, artifact copies, refreshes, or transfer
+application. Read destination context only when it helps answer the request.
+
+For each material claim, carry the inspected passage needed to assess it, its source role and
+identity (bundle and concept or repository and resource, as applicable), observed revision or
+version, and exact section or line locator. Keep qualifications, uncertainty, conflicting evidence,
+and unread or unavailable material visible. Distinguish source statements from your conclusions
+and identify what the recipient still needs to check. Follow the shared
+[handoff rules](../../references/bundle-context.md#load-task-guidance-before-acting) when the recipient
+also needs task guidance. If later work will rely on an observation, follow
+[retain historical evidence](../../references/bundle-context.md#retain-historical-evidence).
 
 ## Pull from an existing OKF bundle
 
@@ -34,7 +50,7 @@ for an outgoing push, [migrate](../migrate/SKILL.md) for legacy documents and
 ## Research a repository or directory
 
 The rest of this skill applies to external source material. For an existing OKF bundle,
-use targeted OKF queries and the transfer workflow above.
+use targeted OKF queries and the applicable selection steps in the transfer workflow above.
 
 Use `okf source-scan <directory>` when an inventory is needed, scoped to the relevant source
 directory. Use normal code-search tools on that external source, but query existing bundle content

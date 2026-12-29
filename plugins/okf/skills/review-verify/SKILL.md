@@ -71,7 +71,8 @@ authority.
    review without appending an event and request that identity. The CLI appends a valid explicit-offset timestamp.
 6. Re-read the concept and report the exact appended event and derived tier. Multiple `verified`
    entries are independent checks. Meaningful content changes invalidate current verification;
-   history elsewhere does not make changed content reviewed.
+   a review retained for an earlier version applies to that version. For re-verification after
+   an update, assess the final concept and its sources in this review before appending a new event.
 
 ## Computation boundary
 

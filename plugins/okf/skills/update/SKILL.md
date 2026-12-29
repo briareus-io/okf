@@ -68,8 +68,8 @@ shared source-health definitions.
    @/tmp/revised-body.md` for the whole Markdown body, or `okf edit <concept-id> <bundle>
    --set-section "Heading" @/tmp/section.md` for a section. Section edits take two values;
    body/section files contain prose, not frontmatter. A bare edit supplies no content change. The
-   CLI updates existing `generated.at` and invalidates verification for meaningful edits; report the
-   need for `review-verify`. For nested data use `okf edit <concept-id> <bundle> --set-yaml
+   CLI updates existing `generated.at` and invalidates verification for meaningful edits.
+   For nested data use `okf edit <concept-id> <bundle> --set-yaml
    "details=@/tmp/details.yaml"`, `okf edit <concept-id> <bundle> --set-path "deadline.within=72"`,
    or `okf edit <concept-id> <bundle> --patch @/tmp/changes.yaml --dry-run`. Follow the ontology
    skill's [structured authoring example](../ontology/references/structured-authoring.md); review
@@ -82,11 +82,19 @@ shared source-health definitions.
    preserves unrelated source fields and refuses a changed target; overlapping `--add-source`
    or `--add-source-json` and `--remove-source` selectors are rejected. Preview with `--dry-run`.
 
-   Meaningful edits remove active verification; no-op edits preserve it. Inspect `trust_tier`
-   and valid verification events before bulk curation, preserve needed history separately, and
-   report the resulting review work. Applied JSON edits include an `invalidate-verification`
-   change when records are removed. `verification_current` compares the latest valid verification
-   timestamp with `generated.at` (or the legacy `timestamp` when `generated` is absent): `null`
+   Before applying a substantive edit, inspect the affected concepts' `trust_tier` and valid
+   verification events. Preview the proposed edit with `--dry-run` to see which concepts will lose
+   active verification. JSON previews show before and after. If the previous review must remain
+   usable, [retain its evidence](../../references/bundle-context.md#retain-historical-evidence),
+   including the reviewed concept revision, source revisions, reviewer, and time. Identify the
+   resulting review work before applying the edit and surface any applicable review requirement.
+
+   Meaningful edits remove active verification; no-op edits preserve it. Applied JSON edits include
+   an `invalidate-verification` change when records are removed. After applying, report which
+   concepts lost verification and hand the final versions and source evidence to
+   [review-verify](../review-verify/SKILL.md) for a separate review. `verification_current` compares
+   the latest valid verification timestamp with `generated.at` (or the legacy `timestamp` when
+   `generated` is absent): `null`
    means that comparison is unavailable, including when either timestamp is missing or invalid.
    It is not a verification-presence flag; a reviewed `trust_tier` alone does not establish currency.
 3. After checking changed sources against the final content, run `okf refresh <concept-id> <bundle>

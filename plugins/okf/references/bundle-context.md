@@ -146,6 +146,19 @@ verification timestamps are separate from these states. `stale` reports findings
 default; use `okf stale <bundle> --fail-on any` when a failing health gate is needed. Refresh does not fix expired
 `stale_after`, change authored snapshot expectations, accept a remote lock, or verify claims.
 
+## Retain historical evidence
+
+When a later claim or decision depends on an observation, record its version and exact locator in
+the resulting concept's provenance or an authorized retained evidence record. Use a repository
+commit and path or a resolved bundle revision and concept ID, with a section or line range when
+applicable. For mutable or unversioned material, record the observation time and retain an
+authorized copy of the needed evidence if no durable version can be retrieved. If the original
+bytes cannot be retained or recovered, state that limit.
+
+A live pointer can coexist with the historical citation. A context receipt, temporary report, or
+transfer ledger can help reconstruct the process, but the claim's durable provenance needs to
+survive any cleanup of that state. Keep retained evidence within its disclosure scope.
+
 ## Authoring conventions
 
 Preserve unknown fields, opaque artifacts, unrelated edits, and provenance unless the task requires
@@ -159,7 +172,9 @@ runs only through explicit formatting. For requested presentation changes, read 
 [formatting guide](formatting.md); formatting is separate from semantic edits and conformance repair.
 
 Configure lint in `settings.lint` of `okf-bundle.yaml`; legacy TOML remains compatibility input.
-Consult the generated command reference for severities and defaults. Do not suppress findings or
+Consult the generated command reference for severities and defaults. Lint can report checked
+metadata and relationships involving an executable artifact. A clean lint result establishes
+neither how that artifact behaves nor that it is authorized to run. Do not suppress findings or
 refresh fingerprints merely to make checks pass. Preserve curated index prose unless its replacement
 is authorized; generated index writes replace the bodies they cover.
 
